@@ -479,14 +479,17 @@ heal_gen_meta() {
     jq -r "$2" "$(auspex_gen_dir "$1")/meta.json" 2>/dev/null || true
 }
 
+heal_gens_after() {
+    auspex_gen_list 2>/dev/null | awk -v n="${1:-0}" '$1 > n + 0'
+}
+
 # True when a generation after gen-before is not an agent generation, or a
 # commit after HEAD-before has a subject that does not start with "heal ".
 heal_operator_acted() {
     local gen="$1" head="$2" n
     while IFS= read -r n; do
-        [[ -n "$n" ]] && ((10#$n > ${gen:-0})) || continue
         [[ "$(heal_gen_meta "$n" '.actor // empty')" == agent ]] || return 0
-    done < <(auspex_gen_list 2>/dev/null)
+    done < <(heal_gens_after "$gen")
     [[ -n "$head" ]] || return 1
     git -C "$AUSPEX" log --format=%s "$head..HEAD" 2>/dev/null | grep -qv '^heal '
 }
@@ -494,11 +497,10 @@ heal_operator_acted() {
 heal_undo_gens() {
     local id="$1" gen="$2" n found=""
     while IFS= read -r n; do
-        [[ -n "$n" ]] && ((10#$n > ${gen:-0})) || continue
         [[ "$(heal_gen_meta "$n" '.reason // empty')" == "heal $id"* ]] && found=1
-    done < <(auspex_gen_list 2>/dev/null)
+    done < <(heal_gens_after "$gen")
     [[ -n "$found" ]] || return 0
-    AUSPEX_ACTOR=agent "$AUSPEX/bin/auspex" undo --to "$((10#${gen:-0}))" >/dev/null 2>&1 || return 1
+    AUSPEX_ACTOR=agent "$AUSPEX/bin/auspex" undo --to "${gen:-0}" >/dev/null 2>&1 || return 1
     heal_own_gens_since "$gen"
 }
 
