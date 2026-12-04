@@ -925,6 +925,27 @@ last_gen() {
     [ "$(jq -r '.attempts[-1].undo' "$(heal_dir)/faults/$id.json")" = "not undone" ]
 }
 
+@test "R9: a fixed heal keeps 1 heal commit with only the changed file, and nothing pushes" {
+    hypr_fault
+    apply_repo
+    real_git="$(command -v git)"
+    make_fake git "for a in \"\$@\"; do [[ \"\$a\" == push ]] && printf '%s\n' \"\$*\" >>\"\$TEST_TMP/push.log\"; done
+exec $real_git \"\$@\""
+    : >"$TEST_TMP/push.log"
+    head="$(git -C "$AUSPEX" rev-parse HEAD)"
+    echo 'heal %id: point app at a=2|config/app/app.conf|a=2' >"$STUB/agent-commits"
+    touch "$STUB/agent-clears"
+    run auspex heal run
+    [ "$status" -eq 0 ]
+    id="$(cut -f1 "$(heal_dir)/$run_dir/probe-before.txt")"
+    [ "$(agent_outcome "$id")" = fixed ]
+    [ -s "$CALLS/git" ]
+    [[ "$(git -C "$AUSPEX" log -1 --format=%s)" == "heal $id"* ]]
+    [ "$(git -C "$AUSPEX" rev-list --count "$head..HEAD")" -eq 1 ]
+    [ "$(git -C "$AUSPEX" show --name-only --format= HEAD)" = config/app/app.conf ]
+    [ ! -s "$TEST_TMP/push.log" ]
+}
+
 @test "fixed comes back: fixed at t=0, back at t=60 gives 1 failed attempt" {
     hypr_fault
     git_repo
