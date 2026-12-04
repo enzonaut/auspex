@@ -13,6 +13,7 @@ config/hypr/agent-binds.lua	~/.config/hypr/agent-binds.lua	copy	hyprland
 config/hypr/equator.lua	~/.config/hypr/equator.lua	copy	any
 config/hypr/keys.txt	~/.config/hypr/keys.txt	copy	any
 config/hypr/hypridle.conf	~/.config/hypr/hypridle.conf	copy	hyprland
+config/icons/default/index.theme	~/.icons/default/index.theme	copy	hyprland
 templates/hypr/hyprlock.conf.tpl	~/.config/hypr/hyprlock.conf	render	hyprland
 config/waybar/config.jsonc	~/.config/waybar/config.jsonc	copy	hyprland
 templates/mako/config.tpl	~/.config/mako/config	render	hyprland
