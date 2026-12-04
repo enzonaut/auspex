@@ -47,12 +47,23 @@ cmd_run() {
     return 0
 }
 
+cmd_status() {
+    [[ $# -eq 0 ]] || auspex_die "$usage" 2
+    heal_status
+}
+
+cmd_log() {
+    [[ $# -eq 0 || ($# -eq 1 && "$1" =~ ^[0-9]+$) ]] || auspex_die "$usage" 2
+    heal_show_log "${1:-0}"
+}
+
 case "${1:-}" in
     check) shift; cmd_check "$@" ;;
     kick) shift; cmd_kick "$@" ;;
     off) shift; cmd_off "$@" ;;
     on) shift; cmd_on "$@" ;;
     run) shift; cmd_run "$@" ;;
-    status | log) auspex_die "auspex heal $1: not built yet" 2 ;;
+    status) shift; cmd_status "$@" ;;
+    log) shift; cmd_log "$@" ;;
     *) auspex_die "$usage" 2 ;;
 esac

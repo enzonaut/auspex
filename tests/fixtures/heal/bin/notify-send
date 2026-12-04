@@ -1,3 +1,3 @@
 #!/usr/bin/env bash
 printf 'notify-send %s\n' "$*" >>"$BATS_TEST_TMPDIR/calls"
-exit 0
+[[ ! -e "$BATS_TEST_TMPDIR/stub/notify-fail" ]]

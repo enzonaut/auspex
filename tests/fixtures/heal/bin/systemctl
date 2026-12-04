@@ -13,5 +13,10 @@ case "${1:-}" in
         [[ -e "$stub/restart-clears" ]] && rm -f "$stub/is-failed/${2:-}"
         [[ ! -e "$stub/systemctl-fail" ]]
         ;;
+    list-timers)
+        [[ ! -e "$stub/systemctl-fail" ]] || exit 1
+        [[ -f "$stub/timers" ]] && cat "$stub/timers"
+        exit 0
+        ;;
     *) [[ ! -e "$stub/systemctl-fail" ]] ;;
 esac

@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+printf 'auspex-system-prepare %s\n' "$*" >>"$BATS_TEST_TMPDIR/calls"
+exit 0

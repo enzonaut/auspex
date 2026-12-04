@@ -194,11 +194,23 @@ heal_wait_apply() {
     return "$rc"
 }
 
+# heal_run_time <dir name>: the epoch time in a run dir name (YYYYMMDDTHHMMSSZ[-N]).
+heal_run_time() {
+    local re='^([0-9]{4})([0-9]{2})([0-9]{2})T([0-9]{2})([0-9]{2})([0-9]{2})Z(-[0-9]+)?$'
+    [[ "$1" =~ $re ]] || return 1
+    local m=("${BASH_REMATCH[@]}")
+    date -u -d "${m[1]}-${m[2]}-${m[3]} ${m[4]}:${m[5]}:${m[6]}" +%s 2>/dev/null
+}
+
 heal_prune() {
-    local dir="$1" limit
+    local dir="$1" limit path t
     limit=$(($(heal_now) - 30 * 86400))
-    find "$dir" -mindepth 1 -maxdepth 1 -type d -name '[0-9]*' \
-        ! -newermt "@$limit" -exec rm -rf {} + 2>/dev/null || true
+    for path in "$dir"/*/; do
+        path="${path%/}"
+        t="$(heal_run_time "${path##*/}")" || continue
+        ((t < limit)) && rm -rf -- "$path"
+    done
+    return 0
 }
 
 HEAL_OWN_GENS=()
@@ -262,7 +274,8 @@ heal_fault_seen() {
 }
 
 heal_notify() {
-    notify-send --app-name=auspex -u "$1" "$2" 2>/dev/null || printf '%s\n' "$2" >&2
+    notify-send --app-name=auspex -u "$1" "$2" >/dev/null 2>&1 && return 0
+    logger -t auspex-heal "$2" 2>/dev/null || printf '%s\n' "$2" >&2
 }
 
 heal_what_broke() {
@@ -362,6 +375,17 @@ heal_hand_edit() {
     heal_notify normal "auspex: $subject differs from the last apply (hand edit?). Not changed. Report: auspex heal log"
     heal_fault_set "$id" '.state = "hand-edit"'
     heal_log "$run" "$id" hand-edit notified
+}
+
+heal_system() {
+    local run="$1" rundir="$2" line="$3" id step prep=prepared
+    IFS=$'\t' read -r id _ step _ <<<"$line"
+    [[ "$(heal_fault_get "$id" .state)" != system ]] || return 0
+    "$AUSPEX/bin/auspex" system prepare "$step" >/dev/null 2>&1 || prep="prepare failed"
+    heal_notify critical "auspex: system step $step needs you. Run: auspex system apply $step"
+    heal_fault_set "$id" '.state = "system"'
+    heal_log "$run" "$id" system "$prep"
+    heal_report "$rundir" "$id: $(heal_what_broke "$line"). System step $step: $prep. Run: auspex system apply $step"
 }
 
 heal_repo_busy() {
@@ -537,7 +561,7 @@ heal_undo_agent() {
 }
 
 heal_call_agent() {
-    local run="$1" rundir="$2" line="$3" id class outcome rc=0 text gen head dirty check=0 undo=""
+    local run="$1" rundir="$2" line="$3" id class outcome rc=0 files gen head dirty check=0 undo=""
     IFS=$'\t' read -r id class _ <<<"$line"
     gen="$(heal_newest_gen)"
     head="$(git -C "$AUSPEX" rev-parse HEAD 2>/dev/null)" || head=""
@@ -547,6 +571,7 @@ heal_call_agent() {
         --prompt-file "$rundir/$id/input.md" --report "$rundir/$id/agent.md" \
         >"$rundir/$id/agent.out" 2>&1 || rc=$?
     heal_own_gens_since "$gen"
+    files="$(heal_changed_files "$head")"
     if ((rc != 0)); then
         outcome="failed (exit $rc)"
     elif ! heal_fault_gone "$rundir" "$id" "$class"; then
@@ -566,10 +591,32 @@ heal_call_agent() {
         | .state = (if $outcome == "fixed" then "fixed" else "open" end)' \
         --argjson now "$(heal_now)" --arg run "$run" --arg outcome "$outcome" --arg undo "$undo"
     heal_log "$run" "$id" agent "$outcome"
-    heal_report "$rundir" "$id: $(heal_what_broke "$line"). Agent: $outcome${undo:+, $undo}. Report: $rundir/$id/agent.md"
-    text="auspex tried: $(heal_what_broke "$line"). Not fixed. Report: auspex heal log"
-    [[ "$outcome" == fixed ]] && text="auspex fixed: $(heal_what_broke "$line"). Report: auspex heal log"
-    heal_notify normal "$text"
+    heal_agent_report "$rundir" "$id" "$(heal_what_broke "$line")" "$outcome" "$undo" "$files"
+    heal_agent_notify "$id" "$(heal_what_broke "$line")" "$outcome" "$undo" "$files"
+}
+
+heal_changed_files() {
+    [[ -n "$1" ]] || return 0
+    git -C "$AUSPEX" diff --name-only "$1" HEAD 2>/dev/null | awk 'NR > 1 { printf ", " } { printf "%s", $0 }'
+}
+
+heal_agent_report() {
+    local rundir="$1" id="$2" what="$3" outcome="$4" undo="$5" files="$6" l
+    heal_report "$rundir" "$id: $what. Agent: $outcome${undo:+, $undo}. Changed: ${files:-none}. Report: $rundir/$id/agent.md"
+    while IFS= read -r l; do
+        printf '  - %s\n' "$l" >>"$rundir/report.md"
+    done < <(grep -E '^(RESULT|CHANGED):' "$rundir/$id/agent.md" 2>/dev/null)
+}
+
+heal_agent_notify() {
+    local id="$1" what="$2" outcome="$3" undo="$4" files="$5"
+    if [[ "$outcome" == fixed ]]; then
+        heal_notify normal "auspex fixed: $what. Changed: ${files:-none} (commit heal $id). Undo: auspex undo"
+    elif [[ "$undo" == undone ]]; then
+        heal_notify critical "auspex could not fix: $what. Its change is undone and reverted. Report: auspex heal log"
+    else
+        heal_notify critical "auspex could not fix: $what. Not undone: you changed the repo during the attempt. Report: auspex heal log"
+    fi
 }
 
 heal_in_cooldown() {
@@ -661,7 +708,7 @@ heal_handle() {
         IFS=$'\t' read -r _ class _ text <<<"$line"
         heal_fault_seen "${line%%$'\t'*}"
         case "$class:$text" in
-            system-step:*) heal_fault_set "${line%%$'\t'*}" '.state = "system"' ;;
+            system-step:*) heal_system "$run" "$rundir" "$line" ;;
             apply-drift:hand-edit) heal_hand_edit "$run" "$line" ;;
             apply-drift:*) eligible+="$line"$'\n' ;;
             *) heal_remedy "$run" "$rundir" "$line" || eligible+="$line"$'\n' ;;
@@ -699,6 +746,49 @@ heal_pass() {
         heal_log "$run" "${line%%$'\t'*}" probe found
     done <<<"$faults"
     heal_handle "$run" "$rundir" "$faults"
+}
+
+heal_next_run() {
+    local out
+    if out="$(systemctl --user list-timers auspex-heal.timer --no-legend 2>/dev/null)" \
+        && [[ "$out" == *auspex-heal.timer* ]]; then
+        awk 'NR == 1 { print $1, $2, $3, $4 }' <<<"$out"
+    else
+        echo unknown
+    fi
+}
+
+heal_status() {
+    local dir f reason
+    dir="$(heal_state_dir)"
+    if [[ -f "$dir/off" ]]; then
+        reason="$(cut -f2- "$dir/off")"
+        echo "self-heal: off${reason:+ ($reason)}"
+    else
+        echo "self-heal: on"
+    fi
+    echo "next run: $(heal_next_run)"
+    echo "open faults:"
+    for f in "$dir"/faults/*.json; do
+        [[ -f "$f" ]] || continue
+        jq -r --arg id "$(basename "$f" .json)" \
+            'select(.state != "fixed") | "  \($id)  \(.state // "open")  attempts: \(.attempts | length)"' \
+            "$f" 2>/dev/null || true
+    done
+    echo "last outcomes:"
+    [[ -f "$dir/heal.log" ]] && tail -n 5 "$dir/heal.log" | tr '\t' ' ' | sed 's/^/  /'
+    return 0
+}
+
+# heal_show_log [<n>]: print report.md of the newest run, or of the run <n> back.
+heal_show_log() {
+    local n="${1:-0}" path runs=()
+    for path in "$(heal_state_dir)"/*/report.md; do
+        [[ -f "$path" ]] && heal_run_time "$(basename "$(dirname "$path")")" >/dev/null \
+            && runs+=("$path")
+    done
+    ((n < ${#runs[@]})) || { auspex_warn "no heal report $n runs back"; return 1; }
+    cat "${runs[${#runs[@]} - 1 - n]}"
 }
 
 heal_run() {

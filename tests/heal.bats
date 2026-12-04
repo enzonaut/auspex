@@ -14,6 +14,7 @@ setup() {
     export AUSPEX_HEAL_CHECK="$AUSPEX_REPO/tests/fixtures/heal/bin/heal-check-stub"
     export PATH="$AUSPEX_REPO/tests/fixtures/heal/bin:$PATH"
     cp "$AUSPEX_REPO/tests/fixtures/heal/bin/auspex-agent" "$AUSPEX/bin/auspex-agent"
+    cp "$AUSPEX_REPO/tests/fixtures/heal/bin/auspex-system-prepare" "$AUSPEX/bin/auspex-system-prepare"
     STUB="$BATS_TEST_TMPDIR/stub"
     mkdir -p "$STUB/is-failed"
     : >"$BATS_TEST_TMPDIR/calls"
@@ -378,16 +379,19 @@ run_dir='20270115T080000Z'
     wait
 }
 
-@test "run: removes run dirs older than 30 days and keeps newer ones" {
+@test "run: prunes run dirs by the time in the name, not the file time" {
     one_instance sigA $$
-    mkdir -p "$(heal_dir)/20261201T000000Z" "$(heal_dir)/20270110T000000Z" "$(heal_dir)/faults"
-    touch -d @$((1800000000 - 31 * 86400)) "$(heal_dir)/20261201T000000Z" "$(heal_dir)/faults"
-    touch -d @$((1800000000 - 5 * 86400)) "$(heal_dir)/20270110T000000Z"
+    local d
+    d="$(heal_dir)"
+    mkdir -p "$d/20261215T080000Z" "$d/20261215T080000Z-2" "$d/20261217T080000Z" "$d/faults"
+    touch -d @1800000000 "$d/20261215T080000Z" "$d/20261215T080000Z-2"
+    touch -d @$((1800000000 - 90 * 86400)) "$d/20261217T080000Z" "$d/faults"
     run auspex heal run
     [ "$status" -eq 0 ]
-    [ ! -e "$(heal_dir)/20261201T000000Z" ]
-    [ -d "$(heal_dir)/20270110T000000Z" ]
-    [ -d "$(heal_dir)/faults" ]
+    [ ! -e "$d/20261215T080000Z" ]
+    [ ! -e "$d/20261215T080000Z-2" ]
+    [ -d "$d/20261217T080000Z" ]
+    [ -d "$d/faults" ]
 }
 
 @test "off: kick calls no systemctl and run calls no probe; after on both work" {
@@ -640,15 +644,25 @@ log_count() {
     [ "$(find "$(heal_dir)" -name report.md | wc -l)" -eq 1 ]
 }
 
-@test "system-step: a system-step fault gets no remedy, no agent and no notification" {
+@test "R10: a system-step fault gets 1 prepare and 1 critical notification, no agent; a 2nd run does neither" {
     one_instance sigA $$
     stub_system_steps 1 'FAIL 020-b: bad'
     git_repo
     run auspex heal run
     [ "$status" -eq 0 ]
+    [ "$(count_calls 'auspex-system-prepare 020-b')" -eq 1 ]
     [ "$(count_calls auspex-agent)" -eq 0 ]
-    [ "$(count_calls notify-send)" -eq 0 ]
     [ "$(count_calls hyprctl\ -i\ sigA\ reload)" -eq 0 ]
+    [ "$(count_calls notify-send)" -eq 1 ]
+    grep -qxF 'notify-send --app-name=auspex -u critical auspex: system step 020-b needs you. Run: auspex system apply 020-b' "$BATS_TEST_TMPDIR/calls"
+    id="$(auspex-heal check | cut -f1)"
+    [ "$(jq -r .state "$(heal_dir)/faults/$id.json")" = system ]
+    grep -qF "$id" "$(heal_dir)/$run_dir/report.md"
+    AUSPEX_HEAL_NOW=$((1800000000 + 3600)) run auspex heal run
+    [ "$status" -eq 0 ]
+    [ "$(count_calls auspex-system-prepare)" -eq 1 ]
+    [ "$(count_calls notify-send)" -eq 1 ]
+    [ "$(count_calls auspex-agent)" -eq 0 ]
 }
 
 heal_at() {
@@ -886,6 +900,9 @@ last_gen() {
     [ "$(jq -r '.attempts[-1].undo' "$(heal_dir)/faults/$id.json")" = undone ]
     [ "$(log_count '\tundo\tundone$')" -eq 1 ]
     grep -q "Agent: not fixed, undone" "$(heal_dir)/$run_dir/report.md"
+    [ "$(count_calls notify-send)" -eq 1 ]
+    grep -qE '^notify-send --app-name=auspex -u critical auspex could not fix: .*\. Its change is undone and reverted\. Report: auspex heal log$' \
+        "$BATS_TEST_TMPDIR/calls"
 }
 
 @test "R12 guard: an operator commit during the agent gives no undo, no revert and not undone" {
@@ -904,6 +921,8 @@ last_gen() {
     grep -qx '+a=2' "$(heal_dir)/$run_dir/$id/agent.patch"
     [ "$(jq -r '.attempts[-1].undo' "$(heal_dir)/faults/$id.json")" = "not undone" ]
     [ "$(log_count '\tundo\tnot undone$')" -eq 1 ]
+    grep -qE '^notify-send --app-name=auspex -u critical auspex could not fix: .*\. Not undone: you changed the repo during the attempt\. Report: auspex heal log$' \
+        "$BATS_TEST_TMPDIR/calls"
 }
 
 @test "R12 abort: a revert conflict leaves no revert in progress and gives not undone" {
@@ -942,6 +961,81 @@ exec $real_git \"\$@\""
     [ "$(git -C "$AUSPEX" rev-list --count "$head..HEAD")" -eq 1 ]
     [ "$(git -C "$AUSPEX" show --name-only --format= HEAD)" = config/app/app.conf ]
     [ ! -s "$TEST_TMP/push.log" ]
+    grep -qE "^notify-send --app-name=auspex -u normal auspex fixed: .*\. Changed: config/app/app.conf \(commit heal $id\)\. Undo: auspex undo$" \
+        "$BATS_TEST_TMPDIR/calls"
+    grep -q "Changed: config/app/app.conf" "$(heal_dir)/$run_dir/report.md"
+}
+
+@test "notify fallback: a failed notify-send writes the text to the journal with logger -t auspex-heal" {
+    hypr_fault
+    printf '[""]\n' >"$STUB/configerrors-after-reload.json"
+    git_repo
+    touch "$STUB/notify-fail"
+    run auspex heal run
+    [ "$status" -eq 0 ]
+    [ "$(count_calls notify-send)" -eq 1 ]
+    grep -qxF "logger -t auspex-heal auspex fixed: equator.lua: $hypr_error. Reloaded Hyprland." "$BATS_TEST_TMPDIR/calls"
+}
+
+@test "report: the agent's RESULT and CHANGED lines go into report.md" {
+    hypr_fault
+    git_repo
+    printf '%s\n' 'some talk' 'RESULT: fixed the config' 'CHANGED: config/hypr/x.lua' >"$STUB/agent-output"
+    run auspex heal run
+    [ "$status" -eq 0 ]
+    grep -qx '  - RESULT: fixed the config' "$(heal_dir)/$run_dir/report.md"
+    grep -qx '  - CHANGED: config/hypr/x.lua' "$(heal_dir)/$run_dir/report.md"
+    refute_grep 'some talk' "$(heal_dir)/$run_dir/report.md"
+}
+
+@test "status: says on, the next run, 1 open fault with its attempts, and the last outcomes" {
+    hypr_fault
+    git_repo
+    printf '%s\n' 'Fri 2027-01-15 08:30:00 UTC 29min left Fri 2027-01-15 08:00:00 UTC 0s ago auspex-heal.timer auspex-heal.service' >"$STUB/timers"
+    auspex heal run >/dev/null
+    id="$(auspex-heal check | cut -f1)"
+    run auspex heal status
+    [ "$status" -eq 0 ]
+    [ "${lines[0]}" = "self-heal: on" ]
+    [ "${lines[1]}" = "next run: Fri 2027-01-15 08:30:00 UTC" ]
+    [ "$(grep -c "^  $id  open  attempts: 1$" <<<"$output")" -eq 1 ]
+    grep -qE "^  .* $run_dir $id agent " <<<"$output"
+}
+
+@test "status: says off with the reason, and unknown when list-timers fails" {
+    run auspex heal off --reason "testing a theme"
+    touch "$STUB/systemctl-fail"
+    run auspex heal status
+    [ "$status" -eq 0 ]
+    [ "${lines[0]}" = "self-heal: off (testing a theme)" ]
+    [ "${lines[1]}" = "next run: unknown" ]
+    grep -q '^systemctl --user list-timers auspex-heal.timer' "$BATS_TEST_TMPDIR/calls"
+}
+
+@test "log: prints the newest report, and log 1 prints the run before it" {
+    mkdir -p "$(heal_dir)/20270114T080000Z" "$(heal_dir)/20270115T080000Z" "$(heal_dir)/faults"
+    echo 'older report' >"$(heal_dir)/20270114T080000Z/report.md"
+    echo 'newer report' >"$(heal_dir)/20270115T080000Z/report.md"
+    run auspex heal log
+    [ "$status" -eq 0 ]
+    [ "$output" = 'newer report' ]
+    run auspex heal log 1
+    [ "$status" -eq 0 ]
+    [ "$output" = 'older report' ]
+    run auspex heal log 2
+    [ "$status" -ne 0 ]
+    run auspex heal log x
+    [ "$status" -eq 2 ]
+}
+
+@test "log: after a failed run, prints the report with the fault id" {
+    hypr_fault
+    git_repo
+    auspex heal run >/dev/null
+    id="$(auspex-heal check | cut -f1)"
+    run auspex heal log
+    [ "$status" -eq 0 ]
+    grep -qF "$id" <<<"$output"
 }
 
 @test "fixed comes back: fixed at t=0, back at t=60 gives 1 failed attempt" {
