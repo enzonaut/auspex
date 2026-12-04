@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Stub hyprctl for tests/heal.bats. It logs each call and answers from
+# $BATS_TEST_TMPDIR/stub/. It fails on any call with no "-i <sig>",
+# except "instances", so a test catches a probe that leans on
+# HYPRLAND_INSTANCE_SIGNATURE.
+stub="$BATS_TEST_TMPDIR/stub"
+printf 'hyprctl %s\n' "$*" >>"$BATS_TEST_TMPDIR/calls"
+sig=""
+args=()
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        -i | --instance) sig="${2:-}" && shift 2 ;;
+        -j) shift ;;
+        *) args+=("$1") && shift ;;
+    esac
+done
+case "${args[0]:-}" in
+    instances)
+        if [[ -f "$stub/instances.json" ]]; then cat "$stub/instances.json"; else echo '[]'; fi
+        exit 0
+        ;;
+esac
+if [[ -z "$sig" ]]; then
+    echo "stub hyprctl: called with no -i" >&2
+    exit 1
+fi
+[[ -e "$stub/hyprctl-fail" ]] && exit 1
+case "${args[0]:-}" in
+    configerrors)
+        if [[ -f "$stub/configerrors.json" ]]; then cat "$stub/configerrors.json"; else echo '[""]'; fi
+        ;;
+    *) exit 1 ;;
+esac

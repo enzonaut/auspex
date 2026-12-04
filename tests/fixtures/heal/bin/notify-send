@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Stub notify-send for tests/heal.bats: logs its arguments, shows nothing.
+printf 'notify-send %s\n' "$*" >>"$BATS_TEST_TMPDIR/calls"
+exit 0

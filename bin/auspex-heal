@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# auspex:summary=Find and fix desktop faults: check runs the read-only probes
+# auspex:args=check|kick <trigger>|run|off [--reason <text>]|on|status|log [<n>]
+# auspex:level=2
+# auspex:requires-sudo=false
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=../lib/common.sh
+source "${AUSPEX:-$(dirname "$(readlink -f "$0")")/..}/lib/common.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib/heal.sh
+source "$AUSPEX/lib/heal.sh"
+
+usage="usage: auspex heal check|kick <trigger>|run|off [--reason <text>]|on|status|log [<n>]"
+
+# cmd_check: print 1 line per fault; exit 1 when there is a fault, else 0.
+cmd_check() {
+    [[ $# -eq 0 ]] || auspex_die "$usage" 2
+    local faults
+    faults="$(heal_check)"
+    [[ -n "$faults" ]] || return 0
+    printf '%s\n' "$faults"
+    return 1
+}
+
+case "${1:-}" in
+    check) shift; cmd_check "$@" ;;
+    kick | run | off | on | status | log) auspex_die "auspex heal $1: not built yet" 2 ;;
+    *) auspex_die "$usage" 2 ;;
+esac
