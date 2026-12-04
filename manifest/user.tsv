@@ -8,6 +8,9 @@ config/applications/auspex-agent.desktop	~/.local/share/applications/auspex-agen
 systemd/user/auspex-update-check.service	~/.config/systemd/user/auspex-update-check.service	copy	any
 systemd/user/auspex-update-check.timer	~/.config/systemd/user/auspex-update-check.timer	copy	any
 systemd/user/herdr-desktop.service	~/.config/systemd/user/herdr-desktop.service	copy	any
+systemd/user/auspex-heal.service	~/.config/systemd/user/auspex-heal.service	copy	any
+systemd/user/auspex-heal.timer	~/.config/systemd/user/auspex-heal.timer	copy	any
+systemd/user/auspex-heal-kick@.service	~/.config/systemd/user/auspex-heal-kick@.service	copy	any
 config/hypr/hyprland.lua	~/.config/hypr/hyprland.lua	copy	hyprland
 config/hypr/agent-binds.lua	~/.config/hypr/agent-binds.lua	copy	hyprland
 config/hypr/equator.lua	~/.config/hypr/equator.lua	copy	any

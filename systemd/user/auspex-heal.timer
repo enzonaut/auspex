@@ -1,0 +1,10 @@
+[Unit]
+Description=Periodic auspex self-heal check
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=30min
+RandomizedDelaySec=2min
+
+[Install]
+WantedBy=timers.target

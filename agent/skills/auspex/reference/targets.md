@@ -14,6 +14,9 @@ Change the source in the repo, never the target.
 | `~/.config/systemd/user/auspex-update-check.service` | `systemd/user/auspex-update-check.service` | copy | any |
 | `~/.config/systemd/user/auspex-update-check.timer` | `systemd/user/auspex-update-check.timer` | copy | any |
 | `~/.config/systemd/user/herdr-desktop.service` | `systemd/user/herdr-desktop.service` | copy | any |
+| `~/.config/systemd/user/auspex-heal.service` | `systemd/user/auspex-heal.service` | copy | any |
+| `~/.config/systemd/user/auspex-heal.timer` | `systemd/user/auspex-heal.timer` | copy | any |
+| `~/.config/systemd/user/auspex-heal-kick@.service` | `systemd/user/auspex-heal-kick@.service` | copy | any |
 | `~/.config/hypr/hyprland.lua` | `config/hypr/hyprland.lua` | copy | hyprland |
 | `~/.config/hypr/agent-binds.lua` | `config/hypr/agent-binds.lua` | copy | hyprland |
 | `~/.config/hypr/equator.lua` | `config/hypr/equator.lua` | copy | any |

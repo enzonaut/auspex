@@ -1,0 +1,8 @@
+[Unit]
+Description=auspex self-heal run
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/auspex heal run
+TimeoutStartSec=20min
+Nice=10

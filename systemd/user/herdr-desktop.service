@@ -2,6 +2,7 @@
 Description=herdr app as the auspex Hyprland home screen
 StartLimitIntervalSec=60
 StartLimitBurst=5
+OnFailure=auspex-heal-kick@%n.service
 
 [Service]
 Type=simple
