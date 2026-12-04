@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# auspex:summary=Make the desktop shortcut files from config/agent-keys.conf
+# auspex:summary=Make the desktop shortcut files and the keys list from the key config
 # auspex:args=render [--print]
 # auspex:level=1
 # auspex:requires-sudo=false
@@ -7,8 +7,9 @@ set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=../lib/common.sh
 source "${AUSPEX:-$(dirname "$(readlink -f "$0")")/..}/lib/common.sh"
 
-MADE=(config/kde/agent-shortcuts.ini config/hypr/agent-binds.lua)
+MADE=(config/kde/agent-shortcuts.ini config/hypr/agent-binds.lua config/hypr/keys.txt)
 KEYS_FILE="config/agent-keys.conf"
+HYPR_FILE="config/hypr/hyprland.lua"
 declare -A KEY=()
 
 usage() {
@@ -71,14 +72,65 @@ hypr_key() {
 }
 
 print_hypr() {
+    local key
+    key="$(hypr_key "${KEY[AGENT_WINDOW]}")"
     printf -- '-- Made by auspex keys render from %s. Do not edit.\n' "$KEYS_FILE"
-    printf 'hl.bind("%s", hl.dsp.exec_cmd("auspex agent --window"))\n' "$(hypr_key "${KEY[AGENT_WINDOW]}")"
+    printf -- '-- key: %s | Open a Claude agent window\n' "$key"
+    printf 'hl.bind("%s", hl.dsp.exec_cmd("auspex agent --window"))\n' "$key"
+}
+
+# Label rules (spec 8.1): a "-- key: KEYS | TEXT" line comes directly before
+# each top-level hl.bind( line or for line. A labeled for line covers the
+# binds in its loop. An hl.bind("XF86 line directly after a covered
+# hl.bind("XF86 line shares its label, so the media keys need 1 label.
+label_rows() {
+    local src="$1" line n=0 label_row="" loop="" media=false
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        n=$((n + 1))
+        if [[ "$line" =~ ^'-- key: '(.+)' | '(.+)$ ]]; then
+            [[ -z "$label_row" ]] || auspex_die "$src line $((n - 1)): label has no hl.bind or for line after it"
+            ((${#BASH_REMATCH[2]} <= 40)) || auspex_die "$src line $n: label text is longer than 40 characters"
+            label_row="$(printf '%-22s  %s' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}")"
+            continue
+        fi
+        case "$line" in
+            'for '*) loop=unlabeled; [[ -z "$label_row" ]] || loop=labeled ;;
+            end) loop="" ;;
+        esac
+        if [[ "$line" =~ ^[[:space:]]+'hl.bind(' && "$loop" != labeled ]]; then
+            auspex_die "$src line $n: hl.bind has no -- key: label on its loop"
+        fi
+        if [[ "$line" == 'hl.bind('* && -z "$label_row" ]] && ! { [[ "$line" == 'hl.bind("XF86'* ]] && $media; }; then
+            auspex_die "$src line $n: hl.bind has no -- key: label before it"
+        fi
+        if [[ "$line" == 'hl.bind('* || "$line" == 'for '* ]]; then
+            [[ -z "$label_row" ]] || printf '%s\n' "$label_row"
+            label_row=""
+        else
+            [[ -z "$label_row" ]] || auspex_die "$src line $((n - 1)): label has no hl.bind or for line after it"
+        fi
+        media=false
+        [[ "$line" == 'hl.bind("XF86'* ]] && media=true
+    done
+    [[ -z "$label_row" ]] || auspex_die "$src line $n: label has no hl.bind or for line after it"
+}
+
+key_rows() {
+    [[ -f "$AUSPEX/$HYPR_FILE" ]] || auspex_die "no $HYPR_FILE"
+    label_rows "$HYPR_FILE" <"$AUSPEX/$HYPR_FILE"
+    print_hypr | label_rows config/hypr/agent-binds.lua
+}
+
+print_keys_list() {
+    printf 'Made by auspex keys render. Do not edit.\n'
+    printf '%s\n' "$ROWS"
 }
 
 made() {
     case "$1" in
         config/kde/agent-shortcuts.ini) print_kde ;;
         config/hypr/agent-binds.lua) print_hypr ;;
+        config/hypr/keys.txt) print_keys_list ;;
     esac
 }
 
@@ -92,6 +144,7 @@ case "${1:-}" in
 esac
 [[ $# -eq 0 ]] || usage
 load_keys
+ROWS="$(key_rows)"
 for f in "${MADE[@]}"; do
     if $print; then
         printf '==> %s <==\n' "$f"
