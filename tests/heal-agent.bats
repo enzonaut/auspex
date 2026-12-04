@@ -1,5 +1,4 @@
 #!/usr/bin/env bats
-# The heal agent mode of auspex-agent and its settings file.
 
 load test_helper
 
@@ -18,14 +17,12 @@ teardown() {
     auspex_test_teardown
 }
 
-# run_args: put the words of the dry-run "run:" line in the array ARGS.
 run_args() {
     local line
     line="$(grep '^run: ' <<<"$output")"
     eval "ARGS=(${line#run: })"
 }
 
-# allow_rules / deny_rules: print the rules of heal-settings.json, 1 per line.
 allow_rules() { jq -r '.permissions.allow[]' "$SETTINGS"; }
 deny_rules() { jq -r '.permissions.deny[]' "$SETTINGS"; }
 

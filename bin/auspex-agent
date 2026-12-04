@@ -75,7 +75,6 @@ if [[ "$mode" == headless ]]; then
     [[ "$has_prompt" -eq 1 && -n "$prompt" ]] || auspex_die "--headless needs --prompt <text>"
     [[ -n "$report" ]] || report="$AUSPEX_STATE/reports/agent-$(date +%Y%m%dT%H%M%S).md"
 elif [[ "$mode" == heal ]]; then
-    # The heal agent works only in the auspex repo, with the fixed heal prompt.
     [[ -n "$prompt_file" ]] || auspex_die "--heal needs --prompt-file <file>"
     [[ -n "$report" ]] || auspex_die "--heal needs --report <file>"
     [[ "$has_prompt" -eq 0 ]] || auspex_die "--prompt does not work with --heal; use --prompt-file"
@@ -83,7 +82,6 @@ elif [[ "$mode" == heal ]]; then
     [[ -f "$prompt_file" && -r "$prompt_file" ]] || auspex_die "cannot read $prompt_file"
     [[ -r "$AUSPEX/agent/heal-prompt.md" ]] || auspex_die "cannot read $AUSPEX/agent/heal-prompt.md"
     prompt="$(cat -- "$AUSPEX/agent/heal-prompt.md")"$'\n\n'"$(cat -- "$prompt_file")"
-    # auspex heal run sets the run id. A direct start makes a new one.
     [[ -n "${AUSPEX_HEAL_RUN:-}" ]] || AUSPEX_HEAL_RUN="heal-$(date +%Y%m%dT%H%M%S)-$$"
     export AUSPEX_HEAL_RUN
 else
@@ -114,7 +112,6 @@ case "$mode" in
             --disallowedTools "Edit,Write,NotebookEdit" "$prompt")
         ;;
     heal)
-        # No --disallowedTools: heal-settings.json limits what it can write.
         cmd=(claude -p --settings "$HOME/.config/auspex/claude/heal-settings.json" "$prompt")
         ;;
 esac
