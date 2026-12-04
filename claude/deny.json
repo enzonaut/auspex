@@ -70,6 +70,8 @@
       "Write(~/.config/hypr/keys.txt)",
       "Edit(~/.config/hypr/hypridle.conf)",
       "Write(~/.config/hypr/hypridle.conf)",
+      "Edit(~/.icons/default/index.theme)",
+      "Write(~/.icons/default/index.theme)",
       "Edit(~/.config/hypr/theme.lua)",
       "Write(~/.config/hypr/theme.lua)",
       "Edit(~/.config/hypr/hyprpaper.conf)",
