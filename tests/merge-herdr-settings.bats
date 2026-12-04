@@ -90,7 +90,7 @@ merge_fix() {
     [ "$(printf '%s\n' "$d" | wc -l)" -eq 6 ]
     printf '%s\n' "$d" | grep -qFx 'theme = "avgvr"'
     printf '%s\n' "$d" | grep -qFx 'sounds.done = "sounds/silent.mp3"'
-    ! printf '%s\n' "$d" | grep -q 'zoom\|future_key\|blocked'
+    printf '%s\n' "$d" | refute_grep 'zoom\|future_key\|blocked'
     jq '.zoom = 9 | .sounds.blocked = "x" | .future_key = 1' "$W/out" >"$W/edited"
     [ "$("$M" digest "$W/edited" "$W/owned")" = "$d" ]
     jq '.theme = "other"' "$W/out" >"$W/edited"

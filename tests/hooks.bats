@@ -215,5 +215,5 @@ ROWS
     repo_commit "theme"
     run auspex apply
     [ "$status" -eq 0 ]
-    ! grep -q hyprpaper "$CALLS/hyprctl" 2>/dev/null
+    fake_calls hyprctl | refute_grep hyprpaper
 }

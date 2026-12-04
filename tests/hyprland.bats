@@ -170,7 +170,7 @@ render_hypr() {
 @test "theme.lua renders the AVGVR look with no unresolved key" {
     render_hypr theme.lua.tpl theme.lua
     out="$TEST_TMP/theme.lua"
-    ! grep -q '{{' "$out"
+    refute_grep '{{' "$out"
     grep -q 'border_size = 1' "$out"
     grep -q 'rounding = 0' "$out"
     grep -q 'disable_hyprland_logo = true' "$out"
