@@ -5,6 +5,7 @@ the live targets in `$HOME`.
 
 | Folder | Role |
 |---|---|
+| `ai_docs/` | Agent working notes: plans, handoffs, reports and reviews. Not installed anywhere. |
 | `agent/` | This skill, in `agent/skills/auspex/`. `auspex apply` installs it to `~/.claude/skills/auspex/`. |
 | `bin/` | The commands. `bin/auspex` is the router. Each `bin/auspex-<words>` file is 1 command with header lines (summary, args, level, requires-sudo). |
 | `claude/` | Claude Code permission files. `claude/deny.json` holds level 3 deny rules. `claude/agent-settings.json` holds level 1 and 2 allow rules. |
