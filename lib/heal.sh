@@ -116,7 +116,6 @@ heal_check() {
     probe_system_step
 }
 
-# The clock. AUSPEX_HEAL_NOW (epoch seconds) replaces it in the tests.
 heal_now() {
     printf '%s\n' "${AUSPEX_HEAL_NOW:-$(date +%s)}"
 }
@@ -125,23 +124,19 @@ heal_iso() {
     date -u -d "@$(heal_now)" +%Y-%m-%dT%H:%M:%SZ
 }
 
-# heal_one_line <text>: replace tabs and newlines, so the text fits 1 field.
 heal_one_line() {
     local text="${1//$'\t'/ }"
     printf '%s\n' "${text//$'\n'/ }"
 }
 
-# heal_log <run id> <fault id> <step> <outcome>: add 1 line to heal.log.
 heal_log() {
-    local dir
+    local run="$1" fault="$2" step="$3" outcome="$4" dir
     dir="$(heal_state_dir)"
     mkdir -p "$dir" || return 1
-    printf '%s\t%s\t%s\t%s\t%s\n' "$(heal_iso)" "$1" "$2" "$3" "$4" >>"$dir/heal.log"
+    printf '%s\t%s\t%s\t%s\t%s\n' "$(heal_iso)" "$run" "$fault" "$step" "$outcome" >>"$dir/heal.log"
 }
 
-# heal_log_not_hyprland: write the "not Hyprland" line at most once per day.
-# The timer fires in Plasma too, so a line on each run would fill the log.
-heal_log_not_hyprland() {
+heal_log_not_hyprland_once_a_day() {
     local now day log
     now="$(heal_iso)"
     day="${now%%T*}"
@@ -150,23 +145,18 @@ heal_log_not_hyprland() {
     heal_log - - gate "not Hyprland"
 }
 
-# heal_gate: print why self-heal must do nothing now and return 1, or
-# return 0. It reads XDG_CURRENT_DESKTOP before it calls hyprctl, so a
-# Plasma session never runs hyprctl.
 heal_gate() {
     if [[ -e "$(heal_state_dir)/off" || "${AUSPEX_HEAL:-}" == 0 ]]; then
         echo "self-heal is off"
         return 1
     fi
     if [[ "${XDG_CURRENT_DESKTOP:-}" != *Hyprland* ]] || ! heal_hypr_instance >/dev/null; then
-        heal_log_not_hyprland || true
+        heal_log_not_hyprland_once_a_day || true
         echo "not Hyprland"
         return 1
     fi
 }
 
-# heal_kick <trigger>: record the trigger and start the heal unit without a
-# wait. A kick from the heal agent (AUSPEX_HEAL_RUN set) only records it.
 heal_kick() {
     local dir
     heal_gate || return 0
@@ -177,7 +167,6 @@ heal_kick() {
     systemctl --user start --no-block auspex-heal.service >/dev/null 2>&1 || true
 }
 
-# heal_off <reason>: turn self-heal off until heal_on.
 heal_off() {
     local dir
     dir="$(heal_state_dir)"
@@ -191,9 +180,6 @@ heal_on() {
     echo "self-heal is on"
 }
 
-# heal_wait_apply: wait for the apply and undo lock, then release it at
-# once, so an apply that the run starts can take it. It returns 1 when
-# the lock is still held after the wait.
 heal_wait_apply() {
     local fd rc=0
     mkdir -p "$AUSPEX_STATE" || return 1
@@ -203,8 +189,6 @@ heal_wait_apply() {
     return "$rc"
 }
 
-# heal_prune: remove run dirs older than 30 days. A run dir name starts
-# with a digit, so the faults dir and other files stay.
 heal_prune() {
     local dir="$1" limit
     limit=$(($(heal_now) - 30 * 86400))
@@ -212,15 +196,10 @@ heal_prune() {
         ! -newermt "@$limit" -exec rm -rf {} + 2>/dev/null || true
 }
 
-# heal_drop_own_kicks <triggers file>: remove the kicks that the heal
-# agent makes. Ticket 08 fills it; until then it keeps all lines.
 heal_drop_own_kicks() {
     :
 }
 
-# heal_pass <run id> <timer 0|1>: move the triggers into the run dir and
-# run the probes. With timer 1, an empty trigger list gets a timer line.
-# With timer 0, an empty list after the drop ends the pass with no probe.
 heal_pass() {
     local run="$1" timer="$2" dir rundir faults line
     dir="$(heal_state_dir)"
@@ -250,8 +229,6 @@ heal_pass() {
     done <<<"$faults"
 }
 
-# heal_run: 1 heal run (spec section 6). Only 1 run at a time; a 2nd run
-# that finds the heal lock held does nothing.
 heal_run() {
     local dir lockfd run
     heal_gate >/dev/null || return 0

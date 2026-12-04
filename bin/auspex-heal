@@ -20,7 +20,6 @@ cmd_check() {
     return 1
 }
 
-# A kick never fails: apply, undo, Hyprland and units call it.
 cmd_kick() {
     [[ $# -eq 1 && -n "$1" ]] || auspex_die "$usage" 2
     heal_kick "$1" || true
@@ -42,7 +41,6 @@ cmd_on() {
     heal_on
 }
 
-# A run never fails: the timer and the kicks start it.
 cmd_run() {
     [[ $# -eq 0 ]] || auspex_die "$usage" 2
     heal_run || true

@@ -297,8 +297,6 @@ count_calls() {
     [ "$status" -eq 2 ]
 }
 
-# stub_system_steps_script <body>: a system-steps probe stub that logs its
-# call, then runs <body>. The body can sleep, add a trigger or call apply.
 stub_system_steps_script() {
     cat >"$AUSPEX/bin/auspex-check-system-steps" <<EOF
 #!/usr/bin/env bash
