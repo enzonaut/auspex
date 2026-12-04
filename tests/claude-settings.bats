@@ -59,7 +59,8 @@ src_with() {
     jq --arg r "$rule" '.permissions.deny += [$r]' "$FIX" >"$W/target"
     "$M" merge "$SRC" "$W/target" "$W/none" "$W/out1" "$W/owned1"
     [ "$(deny "$W/out1" | grep -cFx -- "$rule")" -eq 1 ]
-    ! jq -e --arg r "$rule" 'index($r)' "$W/owned1"
+    run jq -e --arg r "$rule" 'index($r)' "$W/owned1"
+    [ "$status" -eq 1 ]
     src="$(src_with '.permissions.deny |= .[1:]')"
     "$M" merge "$src" "$W/out1" "$W/owned1" "$W/out2" "$W/owned2"
     deny "$W/out2" | grep -qFx -- "$rule"
@@ -70,8 +71,9 @@ src_with() {
     "$M" merge "$SRC" "$FIX" "$W/none" "$W/out1" "$W/owned1"
     src="$(src_with '.permissions.deny |= .[1:]')"
     "$M" merge "$src" "$W/out1" "$W/owned1" "$W/out2" "$W/owned2"
-    ! deny "$W/out2" | grep -qFx -- "$rule"
-    ! jq -e --arg r "$rule" 'index($r)' "$W/owned2"
+    deny "$W/out2" | refute_grep -Fx -- "$rule"
+    run jq -e --arg r "$rule" 'index($r)' "$W/owned2"
+    [ "$status" -eq 1 ]
     check_merged "$FIX" "$W/out1" "$W/owned1"
     [ "$(jq -c 'del(.permissions.deny, .theme)' "$FIX")" = "$(jq -c 'del(.permissions.deny, .theme)' "$W/out2")" ]
 }
@@ -130,7 +132,8 @@ src_with() {
     "$M" merge "$SRC" "$W/before" "$W/none" "$W/out" "$W/owned"
     [ "$(jq -r .theme "$W/out")" = custom:avgvr ]
     "$M" restore "$W/before" "$W/out" "$W/owned" "$W/none" "$W/back"
-    ! jq -e 'has("theme")' "$W/back"
+    run jq -e 'has("theme")' "$W/back"
+    [ "$status" -eq 1 ]
     cmp "$W/before" "$W/back"
 }
 

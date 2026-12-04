@@ -1032,7 +1032,7 @@ assert_080_unchanged() {
     local f="$AUSPEX_REPO/system/steps/080-avgvr-boot-splash.sh"
     grep -qx '# auspex:level=3' "$f"
     grep -qx '# auspex:requires-sudo=true' "$f"
-    ! grep -q '^# auspex:reads=' "$f"
+    refute_grep '^# auspex:reads=' "$f"
     grep -q '^# The UKI command line of mkinitcpio 42.2' "$f"
     grep -q '/etc/cmdline.d/\*.conf in sort -V' "$f"
 }

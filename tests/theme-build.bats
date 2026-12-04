@@ -32,7 +32,7 @@ teardown() {
     (cd "$AUSPEX" && sha256sum -c --quiet themes/avgvr/generated/INPUTS.sha256)
     grep -q ' bin/auspex-theme-build$' "$AUSPEX/themes/avgvr/generated/INPUTS.sha256"
     grep -q ' design/directions/c/wallpaper.svg$' "$AUSPEX/themes/avgvr/generated/INPUTS.sha256"
-    ! grep -q SHA256SUMS "$AUSPEX/system/files/avgvr/SHA256SUMS"
+    refute_grep SHA256SUMS "$AUSPEX/system/files/avgvr/SHA256SUMS"
 }
 
 @test "theme build gives resvg both TTF files and the 5120x2160 size" {
@@ -95,7 +95,7 @@ teardown() {
     [ "$status" -eq 0 ]
     [[ "$output" == *"remove system/files/avgvr/fonts/Old.ttf"* ]]
     [ ! -e "$AUSPEX/system/files/avgvr/fonts/Old.ttf" ]
-    ! grep -q Old.ttf "$AUSPEX/system/files/avgvr/SHA256SUMS"
+    refute_grep Old.ttf "$AUSPEX/system/files/avgvr/SHA256SUMS"
 }
 
 @test "theme build stops when a tool is missing" {
