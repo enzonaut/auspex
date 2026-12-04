@@ -693,3 +693,38 @@ hypr_fault_json() {
     [ "$(jq -r '.attempts[0] | "\(.time) \(.outcome)"' <<<"$json")" = "1800000000 not fixed" ]
     [ "$(jq -r .state <<<"$json")" = open ]
 }
+
+@test "daily cap: 7 faults over 7 runs in 1 day give 6 agent calls and 6 agent-starts lines" {
+    one_instance sigA $$
+    git_repo
+    for i in 1 2 3 4 5 6 7; do
+        configerrors "[\"equator.lua:1: cannot open s$i.lua\"]"
+        heal_at $((i * 60))
+    done
+    [ "$(count_calls auspex-agent)" -eq 6 ]
+    [ "$(wc -l <"$(heal_dir)/agent-starts")" -eq 6 ]
+    [ "$(log_count '\tagent\tdaily cap')" -eq 1 ]
+    grep -qF 'daily cap' "$BATS_TEST_TMPDIR/calls"
+}
+
+@test "daily cap: a start older than 24 h does not count" {
+    one_instance sigA $$
+    git_repo
+    for i in 1 2 3 4 5 6; do
+        configerrors "[\"equator.lua:1: cannot open s$i.lua\"]"
+        heal_at $((i * 60))
+    done
+    configerrors '["equator.lua:1: cannot open s7.lua"]'
+    heal_at $((25 * 60 + 60))
+    [ "$(count_calls auspex-agent)" -eq 7 ]
+}
+
+@test "also seen: the report names the other fault" {
+    hypr_fault
+    echo failed >"$STUB/is-failed/herdr-desktop.service"
+    git_repo
+    heal_at 0
+    [ "$(count_calls auspex-agent)" -eq 1 ]
+    grep -qF 'Also seen' "$(heal_dir)/$run_dir/report.md"
+    grep -qF 'herdr-desktop.service' "$(heal_dir)/$run_dir/report.md"
+}

@@ -468,8 +468,35 @@ heal_given_up() {
     heal_notify critical "auspex stopped trying: $(heal_what_broke "$line"). Report: auspex heal log"
 }
 
+# heal_starts_today: the number of agent starts in the last 24 h. It also
+# removes the older lines from heal/agent-starts.
+heal_starts_today() {
+    local f tmp
+    f="$(heal_state_dir)/agent-starts"
+    [[ -f "$f" ]] || { echo 0; return 0; }
+    tmp="$(mktemp "$f.XXXXXX")" || return 1
+    awk -F'\t' -v since="$(($(heal_now) - HEAL_DAY))" '$1 > since' "$f" >"$tmp" && mv "$tmp" "$f"
+    wc -l <"$f"
+}
+
+# heal_daily_cap <run> <line>: true when the run may start no more agents
+# today. It then notifies at most 1 time per 24 h.
+heal_daily_cap() {
+    local run="$1" line="$2" id n mark last
+    id="${line%%$'\t'*}"
+    n="$(heal_starts_today)"
+    ((${n:-0} >= HEAL_MAX_AGENT_STARTS_PER_DAY)) || return 1
+    heal_log "$run" "$id" agent "daily cap"
+    heal_report "$(heal_state_dir)/$run" "$id: $(heal_what_broke "$line"). No agent: the daily cap of $HEAL_MAX_AGENT_STARTS_PER_DAY agent starts is reached."
+    mark="$(heal_state_dir)/daily-cap-notified"
+    last="$(cat "$mark" 2>/dev/null)"
+    [[ -n "$last" ]] && (($(heal_now) - last < HEAL_DAY)) && return 0
+    heal_now >"$mark"
+    heal_notify normal "auspex found: $(heal_what_broke "$line"). Not fixed: the daily cap of $HEAL_MAX_AGENT_STARTS_PER_DAY agent starts is reached. Report: auspex heal log"
+}
+
 heal_agent() {
-    local run="$1" rundir="$2" eligible="$3" line pick="" id
+    local run="$1" rundir="$2" eligible="$3" line pick="" id also
     while IFS= read -r line; do
         id="${line%%$'\t'*}"
         if heal_given_up "$run" "$line"; then
@@ -487,7 +514,11 @@ heal_agent() {
         heal_notify normal "auspex found: $(heal_what_broke "$pick"). Not fixed: the repo has uncommitted changes. Commit them, then auspex heal run"
         return 0
     fi
-    heal_write_input "$rundir" "$pick" "$(grep -vxF "$pick" <<<"$eligible")" || return 0
+    heal_daily_cap "$run" "$pick" && return 0
+    also="$(grep -vxF "$pick" <<<"$eligible")"
+    heal_write_input "$rundir" "$pick" "$also" || return 0
+    [[ -z "$also" ]] || heal_report "$rundir" "Also seen: $(cut -f1,3,4 <<<"$also" | tr '\t\n' ' ;')"
+    printf '%s\t%s\t%s\n' "$(heal_now)" "$run" "$id" >>"$(heal_state_dir)/agent-starts"
     heal_call_agent "$run" "$rundir" "$pick"
 }
 
