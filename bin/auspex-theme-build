@@ -11,6 +11,10 @@
 # Outputs:
 #   system/files/avgvr/fonts/*            woff2_decompress, and the OFL texts
 #   themes/avgvr/generated/wallpaper.png  resvg --use-font-file <the TTF files>
+#   themes/avgvr/generated/lock-rail.png and lock-rail-under.png
+#                                         the hyprlock rails: the Rail of
+#                                         sddm/Main.qml at d = 1.5, wide
+#                                         enough for a 7680 px monitor
 #   system/files/avgvr/sddm/*             a copy of themes/avgvr/sddm/*, theme.conf
 #                                         (render of templates/sddm/theme.conf.tpl),
 #                                         backdrop.png (wallpaper.svg) and mark.png
@@ -39,6 +43,7 @@ PALETTE=themes/avgvr/colors.toml
 MARK_PX=256
 WALL_W=5120
 WALL_H=2160
+RAIL_W=7680
 
 FONTS=(
     "jost-latin-variable.woff2:Jost.ttf"
@@ -131,7 +136,7 @@ re_pal='^([a-z][a-z0-9_]*)[[:space:]]*=[[:space:]]*"([^"]*)"[[:space:]]*$'
 while IFS= read -r line || [[ -n "$line" ]]; do
     [[ "$line" =~ $re_pal ]] && PAL[${BASH_REMATCH[1]}]="${BASH_REMATCH[2]}"
 done <"$AUSPEX/$PALETTE"
-for k in bg surface bronze gold border text_faint text_bright font_display; do
+for k in bg surface bronze bronze_dark gold border text_faint text_bright font_display; do
     [[ -n "${PAL[$k]:-}" ]] || auspex_die "$PALETTE has no $k"
 done
 
@@ -146,6 +151,21 @@ svg_text() {
     svg_png "$1" "$2" "$3" "$(printf '<text x="%s" y="%s" text-anchor="middle" font-family="%s" font-size="%s" letter-spacing="%s" fill="%s">%s</text>' \
         "$(($2 / 2))" "$(($3 * 3 / 4))" "${PAL[font_display]}" "$4" "$5" "$6" "$7")"
 }
+
+# The Rail of sddm/Main.qml at d = 1.5: a 3d bronze_dark line, and 28d x 18d
+# surface blocks at a 44d pitch. The top rail has the line at the top. The
+# under rail has the line at the bottom. 29d = 43.5 px, so the PNG is 44 px high.
+rail_png() {
+    local blocks="" x
+    for ((x = 0; x < RAIL_W; x += 66)); do
+        blocks+="<rect x=\"$x\" y=\"$3\" width=\"42\" height=\"27\" fill=\"${PAL[surface]}\"/>"
+    done
+    printf '<svg xmlns="http://www.w3.org/2000/svg" width="%s" height="44" viewBox="0 0 %s 44"><rect y="%s" width="%s" height="4.5" fill="%s"/>%s</svg>\n' \
+        "$RAIL_W" "$RAIL_W" "$2" "$RAIL_W" "${PAL[bronze_dark]}" "$blocks" >"$out/svg/$1.svg"
+    resvg "$out/svg/$1.svg" "$out/$GEN/$1.png" || auspex_die "resvg failed on the $1 SVG"
+}
+rail_png lock-rail 0 12
+rail_png lock-rail-under 39 0
 
 for f in "${PLY_FILES[@]}"; do
     mkdir -p "$(dirname "$out/$SYS/plymouth/$f")"

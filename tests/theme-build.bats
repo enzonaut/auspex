@@ -47,6 +47,18 @@ teardown() {
     [[ "$call" == *"design/directions/c/wallpaper.svg"* ]]
 }
 
+@test "theme build makes the 2 hyprlock rail PNGs from the Main.qml rail sizes" {
+    run auspex theme build
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"create themes/avgvr/generated/lock-rail.png"* ]]
+    [[ "$output" == *"create themes/avgvr/generated/lock-rail-under.png"* ]]
+    [ -s "$AUSPEX/themes/avgvr/generated/lock-rail.png" ]
+    [ -s "$AUSPEX/themes/avgvr/generated/lock-rail-under.png" ]
+    local call
+    call="$(fake_calls resvg)"
+    [[ "$call" == *"lock-rail.svg"* && "$call" == *"lock-rail-under.svg"* ]]
+}
+
 @test "a 2nd theme build changes no file" {
     auspex theme build >/dev/null
     local before after
