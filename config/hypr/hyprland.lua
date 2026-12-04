@@ -149,7 +149,9 @@ end
 -- Window rules (spec 9.5). The last matching rule wins, so each program
 -- first floats all its windows, then tiles its main window.
 hl.window_rule({ match = { class = "^herdr-app$" }, tile = true, workspace = "1" })
-hl.window_rule({ match = { class = "^steam$" }, float = true, center = true })
+-- Steam menus are untitled windows. Center only titled dialogs, so menus open under the mouse.
+hl.window_rule({ match = { class = "^steam$" }, float = true })
+hl.window_rule({ match = { class = "^steam$", title = "^.+$" }, float = true, center = true })
 hl.window_rule({ match = { class = "^steam$", title = "^Steam$" }, tile = true })
 hl.window_rule({ match = { class = "^steam_app_.*" }, idle_inhibit = "fullscreen" })
 hl.window_rule({ match = { class = "^battle\\.net\\.exe$" }, float = true, center = true, size = { 1400, 900 } })

@@ -358,6 +358,28 @@ bind_body() {
     [[ "$output" != *"SUPER + L               "* ]]
 }
 
+@test "Steam menus float but only titled Steam windows are centered" {
+    f="$AUSPEX_REPO/config/hypr/hyprland.lua"
+    grep -qxF 'hl.window_rule({ match = { class = "^steam$" }, float = true })' "$f"
+    grep -qxF 'hl.window_rule({ match = { class = "^steam$", title = "^.+$" }, float = true, center = true })' "$f"
+    run grep -E '^hl\.window_rule\(\{ match = \{ class = "\^steam\$" \}.*center' "$f"
+    [ "$status" -eq 1 ]
+    run auspex check hyprland-rules
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"ok   Steam windows and menus"* ]]
+    [[ "$output" == *"ok   Steam titled dialogs"* ]]
+}
+
+@test "check hyprland-rules fails when the untitled Steam rule centers" {
+    hypr_repo_copy
+    sed -i 's/{ class = "^steam\$" }, float = true })/{ class = "^steam$" }, float = true, center = true })/' \
+        "$AUSPEX/config/hypr/hyprland.lua"
+    grep -qF '{ class = "^steam$" }, float = true, center = true })' "$AUSPEX/config/hypr/hyprland.lua"
+    run auspex check hyprland-rules
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"FAIL Steam windows and menus"* ]]
+}
+
 @test "SUPER+Space execs fuzzel and no bind is SUPER+D" {
     f="$AUSPEX_REPO/config/hypr/hyprland.lua"
     grep -qF 'hl.bind("SUPER + Space", hl.dsp.exec_cmd("fuzzel"))' "$f"
