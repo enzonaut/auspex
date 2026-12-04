@@ -12,7 +12,6 @@ teardown() {
     auspex_test_teardown
 }
 
-# systemd_target_meta: write a generation meta.json with a systemd user target.
 systemd_target_meta() {
     export AUSPEX_GEN_DIR="$TEST_TMP/gen"
     mkdir -p "$AUSPEX_GEN_DIR"
