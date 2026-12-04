@@ -27,4 +27,6 @@ if [[ -f "$stub/agent-makes-gen" ]]; then
     printf 'x\tapply:%s\n' "$n" >>"$AUSPEX_STATE/heal/triggers"
 fi
 [[ -f "$stub/agent-clears" ]] && rm -f "$stub/configerrors.json" "$stub/is-failed/"*
+[[ -f "$stub/agent-new-fault" ]] && echo failed >"$stub/is-failed/$(cat "$stub/agent-new-fault")"
+[[ -f "$stub/agent-breaks-check" ]] && echo 1 >"$stub/check-rc"
 exit 0

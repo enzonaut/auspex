@@ -11,6 +11,7 @@ setup() {
     export AUSPEX_HEAL_DEBOUNCE=0
     export AUSPEX_HEAL_NOW=1800000000
     export AUSPEX_HEAL_REMEDY_WAIT=0
+    export AUSPEX_HEAL_CHECK="$AUSPEX_REPO/tests/fixtures/heal/bin/heal-check-stub"
     export PATH="$AUSPEX_REPO/tests/fixtures/heal/bin:$PATH"
     cp "$AUSPEX_REPO/tests/fixtures/heal/bin/auspex-agent" "$AUSPEX/bin/auspex-agent"
     STUB="$BATS_TEST_TMPDIR/stub"
@@ -772,6 +773,73 @@ hypr_fault_json() {
     [ "$status" -eq 0 ]
     [ "$(count_calls auspex-agent)" -eq 0 ]
     [ "$(count_calls auspex-check-system-steps)" -eq 0 ]
+}
+
+agent_outcome() {
+    jq -r '.attempts[-1].outcome' "$(heal_dir)"/faults/"$1".json
+}
+
+@test "R11: a stub that prints RESULT: fixed but leaves the fault gives not fixed" {
+    hypr_fault
+    git_repo
+    echo 'RESULT: fixed' >"$STUB/agent-output"
+    run auspex heal run
+    [ "$status" -eq 0 ]
+    id="$(cut -f1 "$(heal_dir)/$run_dir/probe-before.txt")"
+    [ "$(agent_outcome "$id")" = "not fixed" ]
+    grep -q "^$id"$'\t' "$(heal_dir)/$run_dir/$id/probe-after.txt"
+}
+
+@test "R11: a stub that clears the fault but adds a new unit-failed fault gives not fixed" {
+    one_instance sigA $$
+    echo failed >"$STUB/is-failed/herdr-desktop.service"
+    git_repo
+    touch "$STUB/agent-clears"
+    echo auspex-update-check.service >"$STUB/agent-new-fault"
+    run auspex heal run
+    [ "$status" -eq 0 ]
+    [ "$(count_calls auspex-agent)" -eq 1 ]
+    id="$(cut -f1 "$(heal_dir)/$run_dir/probe-before.txt")"
+    [ "$(agent_outcome "$id")" = "not fixed" ]
+    refute_grep "^$id" "$(heal_dir)/$run_dir/$id/probe-after.txt"
+    grep -q $'\tauspex-update-check.service\t' "$(heal_dir)/$run_dir/$id/probe-after.txt"
+}
+
+@test "R11: a stub that clears the fault gives fixed, with the check run before and after" {
+    hypr_fault
+    git_repo
+    touch "$STUB/agent-clears"
+    run auspex heal run
+    [ "$status" -eq 0 ]
+    id="$(cut -f1 "$(heal_dir)/$run_dir/probe-before.txt")"
+    [ "$(agent_outcome "$id")" = fixed ]
+    [ -f "$(heal_dir)/$run_dir/$id/probe-after.txt" ]
+    [ "$(count_calls heal-check-stub)" -eq 2 ]
+    [ "$(log_count '\tcheck-before\tpass \([0-9]+ s\)$')" -eq 1 ]
+    [ "$(log_count '\tcheck-after\tpass \([0-9]+ s\)$')" -eq 1 ]
+    [ "$(log_count '\tundo\t')" -eq 0 ]
+}
+
+@test "R11: a check that passed before and fails after gives not fixed" {
+    hypr_fault
+    git_repo
+    touch "$STUB/agent-clears" "$STUB/agent-breaks-check"
+    run auspex heal run
+    [ "$status" -eq 0 ]
+    id="$(cut -f1 "$(heal_dir)/$run_dir/probe-before.txt")"
+    [ "$(agent_outcome "$id")" = "not fixed" ]
+    [ "$(log_count '\tcheck-after\tfail ')" -eq 1 ]
+}
+
+@test "R11: a check that failed before and fails after does not block fixed" {
+    hypr_fault
+    git_repo
+    echo 1 >"$STUB/check-rc"
+    touch "$STUB/agent-clears"
+    run auspex heal run
+    [ "$status" -eq 0 ]
+    id="$(cut -f1 "$(heal_dir)/$run_dir/probe-before.txt")"
+    [ "$(agent_outcome "$id")" = fixed ]
 }
 
 @test "fixed comes back: fixed at t=0, back at t=60 gives 1 failed attempt" {

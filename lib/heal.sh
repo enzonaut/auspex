@@ -428,30 +428,152 @@ heal_write_input() {
     } >"$rundir/$id/input.md"
 }
 
+heal_own_gens_since() {
+    local n after
+    after="$(heal_newest_gen)"
+    for ((n = ${1:-0} + 1; n <= ${after:-0}; n++)); do
+        HEAL_OWN_GENS+=("$n")
+    done
+}
+
+# Run auspex check --no-display (or the AUSPEX_HEAL_CHECK command) and log
+# the result and its time. Returns the check's exit status.
+heal_check_repo() {
+    local run="$1" dir="$2" id="$3" step="$4" start rc=0 cmd=("$AUSPEX/bin/auspex" check --no-display)
+    [[ -z "${AUSPEX_HEAL_CHECK:-}" ]] || cmd=("$AUSPEX_HEAL_CHECK")
+    start="$SECONDS"
+    "${cmd[@]}" >"$dir/$step.txt" 2>&1 || rc=$?
+    if ((rc == 0)); then
+        heal_log "$run" "$id" "$step" "pass ($((SECONDS - start)) s)"
+    else
+        heal_log "$run" "$id" "$step" "fail ($((SECONDS - start)) s)"
+    fi
+    return "$rc"
+}
+
+# After the settle wait, probe the class again. The fault is gone when its id
+# is not in probe-after.txt and no id is there that probe-before.txt lacks.
+heal_fault_gone() {
+    local rundir="$1" id="$2" class="$3" after="$1/$2/probe-after.txt" new
+    sleep "${AUSPEX_HEAL_DEBOUNCE:-10}"
+    heal_probe_class "$class" >"$after"
+    cut -f1 "$after" | grep -qxF "$id" && return 1
+    new="$(cut -f1 "$after" | grep -vxFf <(cut -f1 "$rundir/probe-before.txt" 2>/dev/null))"
+    [[ -z "$new" ]]
+}
+
+heal_dirty_paths() {
+    git -C "$AUSPEX" status --porcelain --untracked-files=all 2>/dev/null || true
+}
+
+heal_save_patch() {
+    local dir="$1" head="$2"
+    [[ -n "$head" ]] || return 0
+    {
+        git -C "$AUSPEX" diff "$head" HEAD
+        git -C "$AUSPEX" diff HEAD
+    } >"$dir/agent.patch" 2>/dev/null || true
+}
+
+heal_gen_meta() {
+    jq -r "$2" "$(auspex_gen_dir "$1")/meta.json" 2>/dev/null || true
+}
+
+# True when a generation after gen-before is not an agent generation, or a
+# commit after HEAD-before has a subject that does not start with "heal ".
+heal_operator_acted() {
+    local gen="$1" head="$2" n
+    while IFS= read -r n; do
+        [[ -n "$n" ]] && ((10#$n > ${gen:-0})) || continue
+        [[ "$(heal_gen_meta "$n" '.actor // empty')" == agent ]] || return 0
+    done < <(auspex_gen_list 2>/dev/null)
+    [[ -n "$head" ]] || return 1
+    git -C "$AUSPEX" log --format=%s "$head..HEAD" 2>/dev/null | grep -qv '^heal '
+}
+
+heal_undo_gens() {
+    local id="$1" gen="$2" n found=""
+    while IFS= read -r n; do
+        [[ -n "$n" ]] && ((10#$n > ${gen:-0})) || continue
+        [[ "$(heal_gen_meta "$n" '.reason // empty')" == "heal $id"* ]] && found=1
+    done < <(auspex_gen_list 2>/dev/null)
+    [[ -n "$found" ]] || return 0
+    AUSPEX_ACTOR=agent "$AUSPEX/bin/auspex" undo --to "$((10#${gen:-0}))" >/dev/null 2>&1 || return 1
+    heal_own_gens_since "$gen"
+}
+
+heal_revert_commits() {
+    local id="$1" head="$2" sha subject
+    [[ -n "$head" ]] || return 0
+    while IFS=' ' read -r sha subject; do
+        [[ "$subject" == "heal $id"* ]] || continue
+        git -C "$AUSPEX" revert --no-edit "$sha" >/dev/null 2>&1 && continue
+        git -C "$AUSPEX" revert --abort >/dev/null 2>&1 || true
+        return 1
+    done < <(git -C "$AUSPEX" log --format='%H %s' "$head..HEAD" 2>/dev/null)
+}
+
+# Drop uncommitted changes in paths that were clean before the agent ran.
+heal_drop_changes() {
+    local dirty_before="$1" line path
+    while IFS= read -r line; do
+        [[ -n "$line" ]] || continue
+        grep -qxF -- "$line" <<<"$dirty_before" && continue
+        path="${line:3}"
+        if git -C "$AUSPEX" cat-file -e "HEAD:$path" 2>/dev/null; then
+            git -C "$AUSPEX" checkout HEAD -- "$path" 2>/dev/null || return 1
+        else
+            git -C "$AUSPEX" rm -q --cached --ignore-unmatch -- "$path" >/dev/null 2>&1 || true
+            rm -f -- "${AUSPEX:?}/$path" || return 1
+        fi
+    done < <(heal_dirty_paths)
+}
+
+# Undo a failed fix: save the patch, undo the agent generations, revert the
+# heal commits and drop the agent's uncommitted changes. Prints the outcome.
+heal_undo_agent() {
+    local dir="$1" id="$2" gen="$3" head="$4" dirty="$5"
+    heal_save_patch "$dir" "$head"
+    if heal_operator_acted "$gen" "$head"; then
+        echo "not undone"
+    elif heal_undo_gens "$id" "$gen" && heal_revert_commits "$id" "$head" && heal_drop_changes "$dirty"; then
+        echo undone
+    else
+        echo "not undone"
+    fi
+}
+
 heal_call_agent() {
-    local run="$1" rundir="$2" line="$3" id class outcome rc=0 text before after n
+    local run="$1" rundir="$2" line="$3" id class outcome rc=0 text gen head dirty check=0 undo=""
     IFS=$'\t' read -r id class _ <<<"$line"
-    before="$(heal_newest_gen)"
+    gen="$(heal_newest_gen)"
+    head="$(git -C "$AUSPEX" rev-parse HEAD 2>/dev/null)" || head=""
+    dirty="$(heal_dirty_paths)"
+    heal_check_repo "$run" "$rundir/$id" "$id" check-before || check=1
     AUSPEX_HEAL_RUN="$run" timeout 15m "$AUSPEX/bin/auspex-agent" --heal \
         --prompt-file "$rundir/$id/input.md" --report "$rundir/$id/agent.md" \
         >"$rundir/$id/agent.out" 2>&1 || rc=$?
-    after="$(heal_newest_gen)"
-    for ((n = ${before:-0} + 1; n <= ${after:-0}; n++)); do
-        HEAL_OWN_GENS+=("$n")
-    done
+    heal_own_gens_since "$gen"
     if ((rc != 0)); then
         outcome="failed (exit $rc)"
-    elif heal_still "$id" "$class"; then
+    elif ! heal_fault_gone "$rundir" "$id" "$class"; then
+        outcome="not fixed"
+    elif ! heal_check_repo "$run" "$rundir/$id" "$id" check-after && ((check == 0)); then
         outcome="not fixed"
     else
         outcome=fixed
     fi
-    # shellcheck disable=SC2016 # $now, $run and $outcome are jq variables
-    heal_fault_set "$id" '.attempts += [{time: $now, run: $run, outcome: $outcome}]
+    if [[ "$outcome" != fixed ]]; then
+        undo="$(heal_undo_agent "$rundir/$id" "$id" "$gen" "$head" "$dirty")"
+        heal_log "$run" "$id" undo "$undo"
+    fi
+    # shellcheck disable=SC2016 # $now, $run, $outcome and $undo are jq variables
+    heal_fault_set "$id" '.attempts += [{time: $now, run: $run, outcome: $outcome}
+            + (if $undo == "" then {} else {undo: $undo} end)]
         | .state = (if $outcome == "fixed" then "fixed" else "open" end)' \
-        --argjson now "$(heal_now)" --arg run "$run" --arg outcome "$outcome"
+        --argjson now "$(heal_now)" --arg run "$run" --arg outcome "$outcome" --arg undo "$undo"
     heal_log "$run" "$id" agent "$outcome"
-    heal_report "$rundir" "$id: $(heal_what_broke "$line"). Agent: $outcome. Report: $rundir/$id/agent.md"
+    heal_report "$rundir" "$id: $(heal_what_broke "$line"). Agent: $outcome${undo:+, $undo}. Report: $rundir/$id/agent.md"
     text="auspex tried: $(heal_what_broke "$line"). Not fixed. Report: auspex heal log"
     [[ "$outcome" == fixed ]] && text="auspex fixed: $(heal_what_broke "$line"). Report: auspex heal log"
     heal_notify normal "$text"
