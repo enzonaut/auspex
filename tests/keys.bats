@@ -14,7 +14,12 @@ keys_repo_copy() {
     make_repo_copy
     mkdir -p "$AUSPEX/config"
     cp -a "$AUSPEX_REPO/config/hypr" "$AUSPEX_REPO/config/kde" "$AUSPEX_REPO/config/agent-keys.conf" "$AUSPEX/config/"
+    mkdir -p "$AUSPEX/config/herdr-app/mods"
+    cp -a "$AUSPEX_REPO/config/herdr-app/mods/auspex-keys" "$AUSPEX/config/herdr-app/mods/"
 }
+
+KEYS_JS=config/herdr-app/mods/auspex-keys/keys-data.js
+KEYS_MOD=config/herdr-app/mods/auspex-keys/mod.json
 
 unlabeled_binds() {
     local f="$1" line prev="" loop="" media=false
@@ -101,8 +106,33 @@ unlabeled_binds() {
     run auspex check keys
     [ "$status" -ne 0 ]
     [[ "$output" == *'FAIL config/hypr/keys.txt is out of date'* ]]
+    [[ "$output" == *"FAIL $KEYS_JS is out of date"* ]]
     run auspex keys render
     [ "$status" -eq 0 ]
     run auspex check keys
+    [ "$status" -eq 0 ]
+    grep -qF '["SUPER + L", "Lock the display"],' "$AUSPEX/$KEYS_JS"
+}
+
+@test "keys render --print equals the committed keys-data.js" {
+    run auspex keys render --print
+    [ "$status" -eq 0 ]
+    want="$(printf '%s\n' "$output" | sed -n "\#^==> $KEYS_JS <==\$#,/^==> /{/^==> /d;p}")"
+    [ -n "$want" ]
+    [ "$want" == "$(cat "$AUSPEX_REPO/$KEYS_JS")" ]
+    [ "$(head -n 1 "$AUSPEX_REPO/$KEYS_JS")" == '// Made by auspex keys render. Do not edit.' ]
+    grep -qxF '  ["SUPER + /", "Show all keys"],' "$AUSPEX_REPO/$KEYS_JS"
+}
+
+@test "keys-data.js has one row for each keys.txt row" {
+    js_rows="$(grep -c '^  \[' "$AUSPEX_REPO/$KEYS_JS")"
+    txt_rows="$(($(wc -l <"$AUSPEX_REPO/config/hypr/keys.txt") - 1))"
+    [ "$js_rows" -gt 0 ]
+    [ "$js_rows" -eq "$txt_rows" ]
+}
+
+@test "the keys mod has the Show desktop keys palette entry" {
+    run jq -e '.palette[] | select(.title == "Show desktop keys" and .command == "mod.open" and .args.name == "auspex-keys")' \
+        "$AUSPEX_REPO/$KEYS_MOD"
     [ "$status" -eq 0 ]
 }
