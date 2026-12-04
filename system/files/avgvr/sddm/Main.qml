@@ -10,7 +10,8 @@ Rectangle {
     readonly property real d: u * 1.5
     readonly property int motion: parseInt(config.motion_ms)
     readonly property real line: parseInt(config.border_width)
-    property int sessionIndex: sessionModel.lastIndex
+    property int sessionIndex: defaultSession()
+    property bool defaultSessionFound: false
     property var sessionNames: []
     property bool failed: false
 
@@ -22,6 +23,19 @@ Rectangle {
     function login() {
         root.failed = false
         sddm.login(userInput.text, passwordInput.text, root.sessionIndex)
+    }
+
+    function isDefaultSession(file) {
+        return file.indexOf("hyprland.desktop") !== -1
+    }
+
+    function defaultSession() {
+        for (var i = 0; i < sessionRepeater.count; i++) {
+            var item = sessionRepeater.itemAt(i)
+            if (item && root.isDefaultSession(item.file))
+                return i
+        }
+        return sessionModel.lastIndex
     }
 
     function stepSession(step) {
@@ -43,12 +57,19 @@ Rectangle {
     }
 
     Repeater {
+        id: sessionRepeater
         model: sessionModel
         delegate: Item {
+            property string file: model.file
             Component.onCompleted: {
                 var names = root.sessionNames.slice()
                 names[index] = model.name
                 root.sessionNames = names
+                // The sessionIndex binding can run before this item exists.
+                if (!root.defaultSessionFound && root.isDefaultSession(file)) {
+                    root.defaultSessionFound = true
+                    root.sessionIndex = index
+                }
             }
         }
     }
