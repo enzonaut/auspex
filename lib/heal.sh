@@ -6,8 +6,6 @@
 # shellcheck source-path=SCRIPTDIR source=common.sh
 source "${AUSPEX:-$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/..}/lib/common.sh"
 
-# Loop guard (docs/specs/self-heal.md section 8). The daily cap is a guess at
-# cost and noise (Open question 5): change it here.
 HEAL_MAX_AGENT_STARTS_PER_DAY=6
 HEAL_MAX_ATTEMPTS_PER_DAY=2
 HEAL_COOLDOWN=1800
@@ -203,15 +201,12 @@ heal_prune() {
         ! -newermt "@$limit" -exec rm -rf {} + 2>/dev/null || true
 }
 
-# The generations that the agent of this run made (own kicks, spec 6 item 4).
 HEAL_OWN_GENS=()
 
 heal_newest_gen() {
     auspex_gen_list | tail -n 1
 }
 
-# heal_drop_own_kicks <file>: remove each apply:<n> and undo:<n> line where
-# <n> is a generation that the agent of this run made.
 heal_drop_own_kicks() {
     local file="$1" tmp
     ((${#HEAL_OWN_GENS[@]})) && [[ -s "$file" ]] || return 0
@@ -221,8 +216,6 @@ heal_drop_own_kicks() {
     ' "$file" >"$tmp" && mv "$tmp" "$file"
 }
 
-# heal_new_triggers: true when heal/triggers has a line that is not an own
-# kick. The own kicks are removed from the file.
 heal_new_triggers() {
     local f tmp
     f="$(heal_state_dir)/triggers"
@@ -239,7 +232,6 @@ heal_fault_file() {
     printf '%s\n' "$(heal_state_dir)/faults/$1.json"
 }
 
-# heal_fault_get <id> <filter> [<jq args>...]
 heal_fault_get() {
     local f filter="$2"
     f="$(heal_fault_file "$1")"
@@ -258,8 +250,6 @@ heal_fault_set() {
     jq "$@" "$filter" "$f" >"$tmp" && mv "$tmp" "$f"
 }
 
-# heal_fault_seen <id>: a fault that was fixed less than 24 h ago and comes
-# back turns its fixed attempt into a failed one.
 heal_fault_seen() {
     # shellcheck disable=SC2016 # $now and $day are jq variables
     heal_fault_set "$1" '.first_seen //= $now | .last_seen = $now | .attempts //= []
@@ -473,15 +463,12 @@ heal_in_cooldown() {
     [[ -n "$last" ]] && (($(heal_now) - last < HEAL_COOLDOWN))
 }
 
-# heal_attempts_today <id>: the number of agent attempts in the last 24 h.
 heal_attempts_today() {
     # shellcheck disable=SC2016 # $since is a jq variable
     heal_fault_get "$1" '[.attempts[]? | select(.time > $since)] | length' \
         --argjson since "$(($(heal_now) - HEAL_DAY))"
 }
 
-# heal_given_up <run> <line>: true when the fault had its 2 attempts in 24 h.
-# It then sets the state given-up and notifies at most 1 time per 24 h.
 heal_given_up() {
     local run="$1" line="$2" id n last now
     id="${line%%$'\t'*}"
@@ -501,8 +488,6 @@ heal_given_up() {
     heal_notify critical "auspex stopped trying: $(heal_what_broke "$line"). Report: auspex heal log"
 }
 
-# heal_starts_today: the number of agent starts in the last 24 h. It also
-# removes the older lines from heal/agent-starts.
 heal_starts_today() {
     local f tmp
     f="$(heal_state_dir)/agent-starts"
@@ -512,8 +497,6 @@ heal_starts_today() {
     wc -l <"$f"
 }
 
-# heal_daily_cap <run> <line>: true when the run may start no more agents
-# today. It then notifies at most 1 time per 24 h.
 heal_daily_cap() {
     local run="$1" line="$2" id n mark last
     id="${line%%$'\t'*}"
@@ -605,7 +588,6 @@ heal_pass() {
 
 heal_run() {
     local dir lockfd run
-    # No recursion: the agent of a heal run never starts a heal run.
     [[ -z "${AUSPEX_HEAL_RUN:-}" ]] || return 0
     heal_gate >/dev/null || return 0
     dir="$(heal_state_dir)"
@@ -616,7 +598,6 @@ heal_run() {
     heal_prune "$dir"
     run="$(date -u -d "@$(heal_now)" +%Y%m%dT%H%M%SZ)"
     heal_pass "$run" 1 || return 0
-    # At most 1 extra pass, for a new trigger that is not an own kick.
     heal_new_triggers || return 0
     heal_pass "$run-2" 0 || return 0
     heal_new_triggers || true
