@@ -33,7 +33,13 @@ Hyprland uses the `equator` layout from `config/hypr/equator.lua`. It places til
 
 ![The equator layout with 2 windows](docs/images/equator-2.png)
 
-> Image slots: the equator layout with 3 and 4 windows. Not taken yet.
+> Image slot: `docs/images/equator-3.png`, the equator layout with 3 windows. Not taken yet.
+>
+> 3 windows: 2 windows side by side on the top row, and 1 full-width window on the bottom row.
+
+> Image slot: `docs/images/equator-4.png`, the equator layout with 4 windows. Not taken yet.
+>
+> 4 windows: 2 windows side by side on the top row, and 2 windows side by side on the bottom row.
 
 ### waybar
 
