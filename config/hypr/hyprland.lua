@@ -44,13 +44,18 @@ hl.on("hyprland.shutdown", function()
   hl.exec_cmd("systemctl --user stop herdr-desktop.service")
 end)
 
+-- key: SUPER + Return | Go home to herdr
 hl.bind("SUPER + Return", function()
   hl.dispatch(hl.dsp.focus({ workspace = "1" }))
   if #hl.get_windows({ class = "herdr-app" }) == 0 then
     hl.exec_cmd("systemctl --user reset-failed herdr-desktop.service; systemctl --user start herdr-desktop.service")
   end
 end)
+-- key: SUPER + / | Show all keys
+hl.bind("SUPER + slash", hl.dsp.exec_cmd("pidof fuzzel || fuzzel --dmenu --prompt 'Keys  ' --width 60 --lines 20 < ~/.config/hypr/keys.txt"))
+-- key: SUPER + Space | Open an app (launcher)
 hl.bind("SUPER + Space", hl.dsp.exec_cmd("fuzzel"))
+-- key: SUPER + Q | Close the window (not herdr)
 hl.bind("SUPER + Q", function()
   local w = hl.get_active_window()
   if w and w.class == "herdr-app" then
@@ -59,20 +64,31 @@ hl.bind("SUPER + Q", function()
   end
   hl.dispatch(hl.dsp.window.close())
 end)
+-- key: SUPER + F | Make the window fullscreen
 hl.bind("SUPER + F", hl.dsp.window.fullscreen({ mode = "fullscreen" }))
+-- key: SUPER + V | Float or tile the window
 hl.bind("SUPER + V", hl.dsp.window.float({ action = "toggle" }))
+-- key: SUPER + 1..9 | Go to workspace 1 to 9
 for i = 1, 9 do
   hl.bind("SUPER + " .. i, hl.dsp.focus({ workspace = tostring(i) }))
+end
+-- key: SUPER + SHIFT + 1..9 | Move window to workspace 1 to 9
+for i = 1, 9 do
   hl.bind("SUPER + SHIFT + " .. i, hl.dsp.window.move({ workspace = tostring(i), follow = false }))
 end
+-- key: Print | Take a screenshot of an area to edit
 hl.bind("Print", hl.dsp.exec_cmd('grim -g "$(slurp)" - | satty -f -'))
+-- key: SHIFT + Print | Copy a screenshot of an area
 hl.bind("SHIFT + Print", hl.dsp.exec_cmd('grim -g "$(slurp)" - | wl-copy'))
+-- key: SUPER + L | Lock the screen
 hl.bind("SUPER + L", hl.dsp.exec_cmd("pidof hyprlock || hyprlock"))
+-- key: SUPER + SHIFT + E | Exit Hyprland
 hl.bind("SUPER + SHIFT + E", function()
   hl.exec_cmd("systemctl --user stop herdr-desktop.service")
   hl.dispatch(hl.dsp.exit())
 end)
 
+-- key: Media keys | Volume, mute, play, brightness
 hl.bind("XF86AudioRaiseVolume", hl.dsp.exec_cmd("wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+"), { locked = true, repeating = true })
 hl.bind("XF86AudioLowerVolume", hl.dsp.exec_cmd("wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"), { locked = true, repeating = true })
 hl.bind("XF86AudioMute", hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"), { locked = true })

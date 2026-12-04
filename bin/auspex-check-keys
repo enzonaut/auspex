@@ -17,7 +17,7 @@ compare() {
         printf 'FAIL %s is missing; run: auspex keys render\n' "$file"
         fail=1
     elif ! printf '%s\n' "$body" | cmp -s - "$AUSPEX/$file"; then
-        printf 'FAIL %s differs from config/agent-keys.conf; run: auspex keys render\n' "$file"
+        printf 'FAIL %s is out of date; run: auspex keys render\n' "$file"
         fail=1
     else
         printf 'ok   %s\n' "$file"
