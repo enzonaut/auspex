@@ -436,8 +436,6 @@ heal_own_gens_since() {
     done
 }
 
-# Run auspex check --no-display (or the AUSPEX_HEAL_CHECK command) and log
-# the result and its time. Returns the check's exit status.
 heal_check_repo() {
     local run="$1" dir="$2" id="$3" step="$4" start rc=0 cmd=("$AUSPEX/bin/auspex" check --no-display)
     [[ -z "${AUSPEX_HEAL_CHECK:-}" ]] || cmd=("$AUSPEX_HEAL_CHECK")
@@ -451,8 +449,6 @@ heal_check_repo() {
     return "$rc"
 }
 
-# After the settle wait, probe the class again. The fault is gone when its id
-# is not in probe-after.txt and no id is there that probe-before.txt lacks.
 heal_fault_gone() {
     local rundir="$1" id="$2" class="$3" after="$1/$2/probe-after.txt" new
     sleep "${AUSPEX_HEAL_DEBOUNCE:-10}"
@@ -483,8 +479,6 @@ heal_gens_after() {
     auspex_gen_list 2>/dev/null | awk -v n="${1:-0}" '$1 > n + 0'
 }
 
-# True when a generation after gen-before is not an agent generation, or a
-# commit after HEAD-before has a subject that does not start with "heal ".
 heal_operator_acted() {
     local gen="$1" head="$2" n
     while IFS= read -r n; do
@@ -515,7 +509,6 @@ heal_revert_commits() {
     done < <(git -C "$AUSPEX" log --format='%H %s' "$head..HEAD" 2>/dev/null)
 }
 
-# Drop uncommitted changes in paths that were clean before the agent ran.
 heal_drop_changes() {
     local dirty_before="$1" line path
     while IFS= read -r line; do
@@ -531,8 +524,6 @@ heal_drop_changes() {
     done < <(heal_dirty_paths)
 }
 
-# Undo a failed fix: save the patch, undo the agent generations, revert the
-# heal commits and drop the agent's uncommitted changes. Prints the outcome.
 heal_undo_agent() {
     local dir="$1" id="$2" gen="$3" head="$4" dirty="$5"
     heal_save_patch "$dir" "$head"

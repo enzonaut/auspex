@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Stands in for auspex check --no-display. Exits with the number in stub/check-rc.
 printf 'heal-check-stub %s\n' "$*" >>"$BATS_TEST_TMPDIR/calls"
 rc="$(cat "$BATS_TEST_TMPDIR/stub/check-rc" 2>/dev/null)"
 exit "${rc:-0}"

@@ -29,8 +29,6 @@ fi
 [[ -f "$stub/agent-clears" ]] && rm -f "$stub/configerrors.json" "$stub/is-failed/"*
 [[ -f "$stub/agent-new-fault" ]] && echo failed >"$stub/is-failed/$(cat "$stub/agent-new-fault")"
 [[ -f "$stub/agent-breaks-check" ]] && echo 1 >"$stub/check-rc"
-# agent-commits: 1 line per commit, "subject|path|content". %id in the
-# subject is the fault id from the prompt file.
 id="$(sed -n 's/^- id: //p' "$prompt_file" 2>/dev/null)"
 if [[ -f "$stub/agent-commits" ]]; then
     while IFS='|' read -r subject path content; do
@@ -43,7 +41,6 @@ if [[ -f "$stub/agent-applies" ]]; then
     AUSPEX_ACTOR=agent "$AUSPEX/bin/auspex" apply --reason "heal $id" >"$BATS_TEST_TMPDIR/agent-apply.out" 2>&1
     echo "$?" >"$BATS_TEST_TMPDIR/agent-apply.rc"
 fi
-# agent-dirty: 1 line per uncommitted change, "path|content".
 if [[ -f "$stub/agent-dirty" ]]; then
     while IFS='|' read -r path content; do
         printf '%s\n' "$content" >"$AUSPEX/$path"

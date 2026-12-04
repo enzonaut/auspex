@@ -842,8 +842,6 @@ agent_outcome() {
     [ "$(agent_outcome "$id")" = fixed ]
 }
 
-# apply_repo: the apply fixture repo in git, with generation 1 applied by
-# the operator. bin/auspex apply and undo run only in this temp repo.
 apply_repo() {
     cp -a "$AUSPEX_REPO/tests/fixtures/apply/repo/." "$AUSPEX/"
     mkdir -p "$AUSPEX/migrations" "$AUSPEX/hooks/post-apply.d" \
