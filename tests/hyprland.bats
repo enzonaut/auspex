@@ -268,36 +268,116 @@ bind_body() {
     [[ "$output" == *"FAIL herdr app"* ]]
 }
 
-@test "the workspace 1 rule sets no gaps and no border" {
+@test "workspace 1 has no gaps and no border only while herdr is alone" {
+    f="$AUSPEX_REPO/config/hypr/hyprland.lua"
+    grep -qxF 'hl.workspace_rule({ workspace = "1", persistent = true })' "$f"
+    grep -qxF '  workspace = "r[1-1]w[tv1]",' "$f"
     run auspex check hyprland-rules
     [ "$status" -eq 0 ]
-    [[ "$output" == *"ok   workspace 1 rule sets gaps_in = 0"* ]]
-    [[ "$output" == *"ok   workspace 1 rule sets gaps_out = 0"* ]]
-    [[ "$output" == *"ok   workspace 1 rule sets border_size = 0"* ]]
+    [[ "$output" == *"ok   workspace 1 is persistent"* ]]
+    [[ "$output" == *"ok   workspace 1 alone rule sets gaps_in = 0"* ]]
+    [[ "$output" == *"ok   workspace 1 alone rule sets gaps_out = 0"* ]]
+    [[ "$output" == *"ok   workspace 1 alone rule sets border_size = 0"* ]]
 }
 
-@test "check hyprland-rules fails when the workspace 1 rule is missing" {
+@test "check hyprland-rules fails when the workspace 1 alone rule is missing" {
     hypr_repo_copy
-    sed -i '/^hl\.workspace_rule(/,/^})/d' "$AUSPEX/config/hypr/hyprland.lua"
+    sed -i 's/r\[1-1\]w\[tv1\]/w[tv1]/' "$AUSPEX/config/hypr/hyprland.lua"
     run auspex check hyprland-rules
     [ "$status" -eq 1 ]
-    [[ "$output" == *"FAIL workspace 1 rule: missing"* ]]
+    [[ "$output" == *"FAIL workspace 1 alone rule (r[1-1]w[tv1]): missing"* ]]
 }
 
-@test "check hyprland-rules fails when the workspace 1 rule keeps a border" {
+@test "check hyprland-rules fails when the workspace 1 alone rule keeps a border" {
     hypr_repo_copy
     sed -i 's/border_size = 0,/border_size = 2,/' "$AUSPEX/config/hypr/hyprland.lua"
     run auspex check hyprland-rules
     [ "$status" -eq 1 ]
-    [[ "$output" == *"FAIL workspace 1 rule: no border_size = 0"* ]]
+    [[ "$output" == *"FAIL workspace 1 alone rule: no border_size = 0"* ]]
 }
 
-@test "check hyprland-rules fails when the window.open hook is missing" {
+@test "check hyprland-rules fails when workspace 1 has no gaps for every tile count" {
     hypr_repo_copy
-    sed -i 's/hl.on("window.open"/hl.on("window.close"/' "$AUSPEX/config/hypr/hyprland.lua"
+    sed -i 's/workspace = "1", persistent = true/workspace = "1", gaps_out = 0, persistent = true/' \
+        "$AUSPEX/config/hypr/hyprland.lua"
     run auspex check hyprland-rules
     [ "$status" -eq 1 ]
-    [[ "$output" == *"FAIL window.open hook: missing"* ]]
+    [[ "$output" == *"FAIL workspace 1 rule: sets no gaps or no border for every tile count"* ]]
+}
+
+@test "no hook moves windows off workspace 1" {
+    f="$AUSPEX_REPO/config/hypr/hyprland.lua"
+    run grep -E 'hl\.on\("window\.(open|move_to_workspace)"|move_off_workspace|workspace = "2"' "$f"
+    [ "$status" -eq 1 ]
+    run auspex check hyprland-rules
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"ok   no hook moves windows off workspace 1"* ]]
+}
+
+@test "check hyprland-rules fails when a window.open hook comes back" {
+    hypr_repo_copy
+    printf 'hl.on("window.open", function(w)\nend)\n' >>"$AUSPEX/config/hypr/hyprland.lua"
+    run auspex check hyprland-rules
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"FAIL window hook: a window.open or window.move_to_workspace hook moves windows"* ]]
+}
+
+@test "SUPER + arrows and H J K L focus, SUPER + L is no longer lock" {
+    f="$AUSPEX_REPO/config/hypr/hyprland.lua"
+    grep -qxF '  Left = "left", Right = "right", Up = "up", Down = "down",' "$f"
+    grep -qxF '  H = "left", L = "right", K = "up", J = "down",' "$f"
+    grep -qxF '  hl.bind("SUPER + " .. key, hl.dsp.focus({ direction = dir }))' "$f"
+    run grep -F 'hl.bind("SUPER + L"' "$f"
+    [ "$status" -eq 1 ]
+}
+
+@test "SUPER + SHIFT + arrows and H J K L swap windows" {
+    grep -qxF '  hl.bind("SUPER + SHIFT + " .. key, hl.dsp.window.swap({ direction = dir }))' \
+        "$AUSPEX_REPO/config/hypr/hyprland.lua"
+}
+
+@test "SUPER + left drag moves and SUPER + right drag resizes a window" {
+    f="$AUSPEX_REPO/config/hypr/hyprland.lua"
+    grep -qxF 'hl.bind("SUPER + mouse:272", hl.dsp.window.drag(), { mouse = true })' "$f"
+    grep -qxF 'hl.bind("SUPER + mouse:273", hl.dsp.window.resize(), { mouse = true })' "$f"
+}
+
+@test "SUPER + Escape locks the screen" {
+    grep -qxF 'hl.bind("SUPER + Escape", hl.dsp.exec_cmd("pidof hyprlock || hyprlock"))' \
+        "$AUSPEX_REPO/config/hypr/hyprland.lua"
+}
+
+@test "the rendered keys.txt lists the focus, swap, mouse and lock keys" {
+    run auspex keys render --print
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"SUPER + Arrows, HJKL    Focus the window in that direction"* ]]
+    [[ "$output" == *"SUPER + SHIFT + Arrows, HJKL  Swap the window in that direction"* ]]
+    [[ "$output" == *"SUPER + Left drag       Move the window with the mouse"* ]]
+    [[ "$output" == *"SUPER + Right drag      Resize the window with the mouse"* ]]
+    [[ "$output" == *"SUPER + Escape          Lock the screen"* ]]
+    [[ "$output" != *"SUPER + L               "* ]]
+}
+
+@test "Steam menus float but only titled Steam windows are centered" {
+    f="$AUSPEX_REPO/config/hypr/hyprland.lua"
+    grep -qxF 'hl.window_rule({ match = { class = "^steam$" }, float = true })' "$f"
+    grep -qxF 'hl.window_rule({ match = { class = "^steam$", title = "^.+$" }, float = true, center = true })' "$f"
+    run grep -E '^hl\.window_rule\(\{ match = \{ class = "\^steam\$" \}.*center' "$f"
+    [ "$status" -eq 1 ]
+    run auspex check hyprland-rules
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"ok   Steam windows and menus"* ]]
+    [[ "$output" == *"ok   Steam titled dialogs"* ]]
+}
+
+@test "check hyprland-rules fails when the untitled Steam rule centers" {
+    hypr_repo_copy
+    sed -i 's/{ class = "^steam\$" }, float = true })/{ class = "^steam$" }, float = true, center = true })/' \
+        "$AUSPEX/config/hypr/hyprland.lua"
+    grep -qF '{ class = "^steam$" }, float = true, center = true })' "$AUSPEX/config/hypr/hyprland.lua"
+    run auspex check hyprland-rules
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"FAIL Steam windows and menus"* ]]
 }
 
 @test "SUPER+Space execs fuzzel and no bind is SUPER+D" {

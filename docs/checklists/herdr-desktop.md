@@ -26,7 +26,7 @@ Run these items in a Hyprland session, except where an item names Plasma.
 | 5 | Push SUPER+Q on the herdr app. The hint shows. The app stays. | | |
 | 6 | Quit the herdr app from inside it. It comes back in about 1 s with the same spaces. | | |
 | 7 | Run `kill -SEGV` on the herdr app main process. The app comes back. `journalctl --user -u herdr-desktop` shows the crash. | | |
-| 8 | On workspace 1, open an app from SUPER+Space. The app opens on workspace 2. | | |
+| 8 | On workspace 1, open an app from SUPER+Space. The app opens on workspace 1 and tiles next to the herdr app. Workspace 1 now has the normal gaps and borders. Close the app. Workspace 1 again has no gap and no border. | | |
 | 9 | From workspace 2, push SUPER+Return. The view goes to the herdr app. | | |
 | 10 | Push SUPER+/. The keys list shows. Push Escape. The list closes. | | |
 | 11 | In the herdr app palette, select "Show desktop keys". The same list shows. | | |
@@ -40,7 +40,11 @@ Run these items in a Hyprland session, except where an item names Plasma.
 |---|---|---|---|
 | 15 | On workspace 2, open 1 to 6 windows. Compare each count with the rule below. | | |
 | 16 | SUPER+number goes to each workspace. SUPER+SHIFT+number moves the window to that workspace. | | |
-| 17 | Workspace 1 shows only the herdr app, with no gap. | | |
+| 17 | Workspace 1 with only the herdr app shows no gap. | | |
+| 17a | With 2 or more windows, push SUPER+Arrows and SUPER+H/J/K/L. Focus moves in that direction. | | |
+| 17b | Push SUPER+SHIFT+Arrows and SUPER+SHIFT+H/J/K/L. The window swaps with its neighbor in that direction. | | |
+| 17c | Hold SUPER and drag with the left mouse button. The window moves. Drag with the right mouse button. The window resizes. | | |
+| 17d | Push SUPER+Escape. The lock screen shows. SUPER+L does not lock. | | |
 
 ## Part 4: The herdr app Keys view
 

@@ -63,6 +63,22 @@ adopt_target() {
     printf 'copied ~/%s to %s. Commit it, then run auspex apply\n' "$rel" "$src"
 }
 
+# Hyprland reloads when hyprland.lua changes, and hyprland.lua loads other
+# targets with dofile. Write it after every other row so a reload never sees
+# a file that is not written yet.
+hyprland_last() {
+    local i
+    local -a first=() last=()
+    for i in "${CH[@]}"; do
+        if [[ "${T_REL[$i]}" == .config/hypr/hyprland.lua ]]; then
+            last+=("$i")
+        else
+            first+=("$i")
+        fi
+    done
+    CH=("${first[@]}" "${last[@]}")
+}
+
 if [[ -n "$adopt" ]]; then
     [[ $dry_run == false && $force == false && -z "$reason" ]] || usage
     auspex_lock
@@ -82,6 +98,7 @@ else
 fi
 auspex_work_init
 auspex_plan_build
+hyprland_last
 
 if auspex_plan_has_drift && [[ $force == false ]]; then
     auspex_plan_print drift

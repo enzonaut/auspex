@@ -10,7 +10,7 @@
 
 - **herdr app**: the GUI program `herdr-app` (`~/.local/bin/herdr-app`). Its window class is `herdr-app`.
 - **herdr core**: the process that holds the terminals (`hc-hold-*.service` units). It is separate from the herdr app. When the herdr app window closes or crashes, the terminals and the agents in them stay alive.
-- **Home**: workspace 1. Only the herdr app is on it.
+- **Home**: workspace 1. The herdr app is its first tile.
 - **Home key**: SUPER+Return.
 - **Keys list**: the file that `auspex keys render` makes from the real bind config. It is the only source of the SUPER+/ overlay and of the Keys view in the herdr app.
 - **Desktop unit**: the new systemd user unit `herdr-desktop.service`. It runs the herdr app and starts it again after an exit or a crash.
@@ -19,10 +19,10 @@
 
 | ID | Requirement | Section |
 |---|---|---|
-| R1 | The herdr app fills workspace 1. Workspace 1 has no border, no gaps, no rounding and no shadow. | 5 |
+| R1 | The herdr app fills workspace 1. While it is the only tile, workspace 1 has no border, no gaps, no rounding and no shadow. With 2 or more tiles, workspace 1 has the normal gaps and borders. | 5 |
 | R2 | A stray close does not remove the herdr app. After an exit or a crash, it comes back in 1 to 2 seconds. | 4, 6 |
 | R3 | SUPER+Return goes to the herdr app from any workspace, and starts it when it is not running. | 7 |
-| R4 | A tiled window that is not the herdr app does not open on workspace 1. It opens on workspace 2. Floating windows can stay on workspace 1. | 5.3 |
+| R4 | A new window opens on the active workspace and tiles with the equator layout. A window floats only through SUPER+V or a window rule. Keys move focus, swap windows, and move or resize them with the mouse. (Changed 2026-12-03.) | 5.3 |
 | R5 | SUPER+/ shows all desktop keys. The herdr app has a Keys view with the same list. Both come from the bind config, and a check fails when they drift. No new daemon. | 8 |
 | R6 | Hyprland is the default session on the SDDM login screen. KDE Plasma stays installed and stays selectable. No auto-login. | 9 |
 | R7 | While the herdr app starts at login, the operator sees the AVGVR wallpaper, waybar and a "Starting herdr" notification, not an empty black screen. | 10 |
@@ -142,14 +142,15 @@ The terminals and agents run in herdr core, not in the herdr app. A restart of t
 Add next to the window rules:
 
 ```lua
+hl.workspace_rule({ workspace = "1", persistent = true })
 hl.workspace_rule({
-  workspace = "1",
+  workspace = "r[1-1]w[tv1]",
   gaps_in = 0, gaps_out = 0,
   border_size = 0, no_rounding = true, no_shadow = true,
-  persistent = true,
 })
 ```
 
+- `r[1-1]w[tv1]` selects workspace 1 while it has 1 visible tiled window. With 2 or more tiles, workspace 1 has the theme gaps and borders.
 - Other workspaces keep the theme gaps and borders.
 - `persistent = true` keeps workspace 1 alive when it is empty for a short time during a restart.
 
@@ -157,22 +158,24 @@ hl.workspace_rule({
 
 Keep the herdr app rule at line 74 unchanged: `{ match = { class = "^herdr-app$" }, tile = true, workspace = "1" }`. It puts each herdr app window on workspace 1, also when the desktop unit restarts it while the operator is on another workspace. The rule does not use `silent`, so the restart does not pull the operator away (**verify at build**: if the rule switches the view to workspace 1, add `silent` to the workspace value).
 
-### 5.3 Other apps open on workspace 2 and higher
+### 5.3 Apps open where the operator is
 
-A `window.open` hook moves each tiled window that is not the herdr app from workspace 1 to workspace 2, and the view follows it:
+Changed 2026-12-03. The operator said: "opening a new thing from super+space puts it in its own workspace. sounds like you did not do what i wanted oringinally" and "open where i am but follow the tile. i will enter the hotkey if i want floating."
 
-```lua
-hl.on("window.open", function(w)
-  if w.class == "herdr-app" or w.floating then return end
-  if not w.workspace or w.workspace.name ~= "1" then return end
-  hl.exec_cmd("hyprctl dispatch movetoworkspace 2,address:" .. w.address)
-end)
-```
+- No hook moves windows. The `window.open` and `window.move_to_workspace` hooks that moved tiled windows from workspace 1 to workspace 2 are removed.
+- A new window opens on the active workspace and tiles with the equator layout. On workspace 1, the herdr app is the first tile.
+- A window floats only through SUPER+V or a window rule (file dialogs, portals, pavucontrol, blueman, nm, Steam dialogs).
+- Keys that move windows:
 
-- Floating windows (file dialogs, portals, pavucontrol, blueman, nm, Steam, as the existing rules float them) stay where they open. They float above the herdr app.
-- An app that the operator opens from workspace 3 opens on workspace 3. Only workspace 1 is guarded.
-- SUPER+SHIFT+1 on a window that is not the herdr app: the `window.move_to_workspace` hook moves it back to workspace 2 with the same test. So workspace 1 is always the herdr app only.
-- **Verify at build:** the `HL.Workspace` field that holds the name (`name` or `id`), and whether a Lua dispatcher can move a given window by address. If it can, use it in place of `hyprctl dispatch`.
+| Key | Action |
+|---|---|
+| SUPER + Left/Right/Up/Down, SUPER + H/J/K/L | Focus the window in that direction |
+| SUPER + SHIFT + Left/Right/Up/Down, SUPER + SHIFT + H/J/K/L | Swap the window in that direction |
+| SUPER + left mouse drag | Move the window |
+| SUPER + right mouse drag | Resize the window |
+| SUPER + Escape | Lock the screen (was SUPER+L) |
+
+- The Lua layout swaps the window order natively, so `equator.lua` needs no change for swap.
 
 ### 5.4 Fullscreen
 
@@ -349,7 +352,7 @@ config/herdr-app/mods/auspex-keys/keys-data.js     ~/.config/herdr-app/mods/ausp
 - No file under `config/kde/` changes. `auspex check kde-untouched` passes.
 - The desktop unit is never enabled and has no `[Install]`.
 - No new package. No new resident process: fuzzel and notify-send are one-shot.
-- Game rules (Steam, gamescope, Lutris, Heroic, battle.net) do not change. A game window that opens tiled on workspace 1 moves to workspace 2 (5.3); this is the intended rule.
+- Game rules (Steam, gamescope, Lutris, Heroic, battle.net) do not change. A game window opens on the active workspace (5.3).
 - The SDDM theme still shows both sessions. No auto-login.
 
 ## 13. Tests
@@ -380,7 +383,7 @@ Live tests (operator, in a Hyprland session):
 3. SUPER+Q on the herdr app: the hint shows, the app stays.
 4. Quit the herdr app from inside it: it comes back in about 1 s with the same spaces.
 5. `kill -SEGV` the herdr app main process: it comes back. `journalctl --user -u herdr-desktop` shows the crash.
-6. On workspace 1, open an app from SUPER+Space: it opens on workspace 2.
+6. On workspace 1, open an app from SUPER+Space: it opens on workspace 1 and tiles next to the herdr app.
 7. From workspace 2, SUPER+Return goes to the herdr app.
 8. SUPER+/ shows the keys list. Escape closes it.
 9. In the herdr app palette, "Show desktop keys" shows the same list.

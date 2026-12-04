@@ -75,6 +75,22 @@ end)
 hl.bind("SUPER + F", hl.dsp.window.fullscreen({ mode = "fullscreen" }))
 -- key: SUPER + V | Float or tile the window
 hl.bind("SUPER + V", hl.dsp.window.float({ action = "toggle" }))
+local directions = {
+  Left = "left", Right = "right", Up = "up", Down = "down",
+  H = "left", L = "right", K = "up", J = "down",
+}
+-- key: SUPER + Arrows, HJKL | Focus the window in that direction
+for key, dir in pairs(directions) do
+  hl.bind("SUPER + " .. key, hl.dsp.focus({ direction = dir }))
+end
+-- key: SUPER + SHIFT + Arrows, HJKL | Swap the window in that direction
+for key, dir in pairs(directions) do
+  hl.bind("SUPER + SHIFT + " .. key, hl.dsp.window.swap({ direction = dir }))
+end
+-- key: SUPER + Left drag | Move the window with the mouse
+hl.bind("SUPER + mouse:272", hl.dsp.window.drag(), { mouse = true })
+-- key: SUPER + Right drag | Resize the window with the mouse
+hl.bind("SUPER + mouse:273", hl.dsp.window.resize(), { mouse = true })
 -- key: SUPER + 1..9 | Go to workspace 1 to 9
 for i = 1, 9 do
   hl.bind("SUPER + " .. i, hl.dsp.focus({ workspace = tostring(i) }))
@@ -87,8 +103,8 @@ end
 hl.bind("Print", hl.dsp.exec_cmd('grim -g "$(slurp)" - | satty -f -'))
 -- key: SHIFT + Print | Copy a screenshot of an area
 hl.bind("SHIFT + Print", hl.dsp.exec_cmd('grim -g "$(slurp)" - | wl-copy'))
--- key: SUPER + L | Lock the screen
-hl.bind("SUPER + L", hl.dsp.exec_cmd("pidof hyprlock || hyprlock"))
+-- key: SUPER + Escape | Lock the screen
+hl.bind("SUPER + Escape", hl.dsp.exec_cmd("pidof hyprlock || hyprlock"))
 -- key: SUPER + SHIFT + E | Exit Hyprland
 hl.bind("SUPER + SHIFT + E", function()
   hl.exec_cmd("systemctl --user stop herdr-desktop.service")
@@ -133,7 +149,9 @@ end
 -- Window rules (spec 9.5). The last matching rule wins, so each program
 -- first floats all its windows, then tiles its main window.
 hl.window_rule({ match = { class = "^herdr-app$" }, tile = true, workspace = "1" })
-hl.window_rule({ match = { class = "^steam$" }, float = true, center = true })
+-- Steam menus are untitled windows. Center only titled dialogs, so menus open under the mouse.
+hl.window_rule({ match = { class = "^steam$" }, float = true })
+hl.window_rule({ match = { class = "^steam$", title = "^.+$" }, float = true, center = true })
 hl.window_rule({ match = { class = "^steam$", title = "^Steam$" }, tile = true })
 hl.window_rule({ match = { class = "^steam_app_.*" }, idle_inhibit = "fullscreen" })
 hl.window_rule({ match = { class = "^battle\\.net\\.exe$" }, float = true, center = true, size = { 1400, 900 } })
@@ -149,24 +167,10 @@ hl.window_rule({ match = { title = "^(Open File|Save File).*" }, float = true, c
 hl.window_rule({ match = { class = "^xdg-desktop-portal-.*" }, float = true, center = true, size = { "monitor_w * 0.5", "monitor_h * 0.5" } })
 hl.window_rule({ match = { class = "^(org\\.pulseaudio\\.pavucontrol|pavucontrol|blueman-manager|\\.blueman-manager-wrapped|nm-connection-editor)$" }, float = true })
 
+hl.workspace_rule({ workspace = "1", persistent = true })
 hl.workspace_rule({
-  workspace = "1",
+  workspace = "r[1-1]w[tv1]",
   gaps_in = 0, gaps_out = 0,
   border_size = 0, no_rounding = true, no_shadow = true,
-  persistent = true,
 })
-
-local function move_off_workspace_one(w, follow)
-  if w.class == "herdr-app" or w.floating then return end
-  if not w.workspace or w.workspace.name ~= "1" then return end
-  hl.dispatch(hl.dsp.window.move({ workspace = "2", window = w, follow = follow }))
-end
-
-hl.on("window.open", function(w)
-  move_off_workspace_one(w, true)
-end)
-
-hl.on("window.move_to_workspace", function(w)
-  move_off_workspace_one(w, false)
-end)
 

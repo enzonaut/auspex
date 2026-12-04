@@ -477,6 +477,34 @@ render_setup() {
     [ ! -e "$(gen 1)" ]
 }
 
+@test "apply writes hyprland.lua after every other target, whatever the manifest order" {
+    mkdir -p "$AUSPEX/config/hypr"
+    printf 'dofile("equator.lua")\n' >"$AUSPEX/config/hypr/hyprland.lua"
+    printf 'return {}\n' >"$AUSPEX/config/hypr/equator.lua"
+    {
+        printf 'config/hypr/hyprland.lua\t~/.config/hypr/hyprland.lua\tcopy\tany\n'
+        cat "$AUSPEX/manifest/user.tsv"
+        printf 'config/hypr/equator.lua\t~/.config/hypr/equator.lua\tcopy\tany\n'
+    } >"$BATS_TEST_TMPDIR/user.tsv"
+    mv "$BATS_TEST_TMPDIR/user.tsv" "$AUSPEX/manifest/user.tsv"
+    repo_commit "hyprland.lua first"
+    run auspex apply
+    [ "$status" -eq 0 ]
+    [[ "${lines[-1]}" == *"~/.config/hypr/hyprland.lua" ]]
+    [ "$(meta 1 -r '.targets[-1].path')" = .config/hypr/hyprland.lua ]
+    [ "$(meta 1 '.targets | length')" -eq 6 ]
+    while IFS= read -r f; do
+        [ "$f" = "$HOME/.config/hypr/hyprland.lua" ] && continue
+        [ "$HOME/.config/hypr/hyprland.lua" -nt "$f" ]
+    done < <(find "$HOME/.config" -type f)
+    (cd "$HOME" && sha256sum -c --quiet "$(gen 1)/after.sha256")
+    [ -f "$(gen 1)/before/.config/hypr/hyprland.lua.absent" ]
+    run auspex undo
+    [ "$status" -eq 0 ]
+    [ ! -e "$HOME/.config/hypr/hyprland.lua" ]
+    [ ! -e "$HOME/.config/hypr/equator.lua" ]
+}
+
 @test "the icons row installs the default cursor theme to ~/.icons/default/index.theme" {
     row='config/icons/default/index.theme	~/.icons/default/index.theme	copy	hyprland'
     grep -qxF "$row" "$AUSPEX_REPO/manifest/user.tsv"
