@@ -1,7 +1,4 @@
--- Equator tiling layout: 1 window fills the area, 2 windows sit side by
--- side, and 3 or more windows fill 2 rows that meet at the middle line.
--- The top row holds ceil(n/2) windows and the bottom row floor(n/2).
--- Boxes tile the area edge to edge. Hyprland removes gaps_out from the
+-- Hyprland removes gaps_out from the
 -- area and adds gaps_in when it places each box.
 local M = {}
 
