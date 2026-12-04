@@ -72,8 +72,16 @@ change the class in the bind, the window rule and `bin/auspex-check-hyprland-rul
 
 - `herdr-desktop.service` runs the herdr app. Only the Hyprland hooks start
   and stop it (`hyprland.start`, `hyprland.shutdown`). Never enable it.
-- Workspace 1 holds only the herdr app, with no gap and no border.
+- New windows open on the active workspace and tile. No hook moves them.
+  On workspace 1, the herdr app is the first tile. A window floats only
+  through `SUPER + V` or a window rule.
+- Workspace 1 has no gap and no border only while the herdr app is its 1
+  tile (rule `r[1-1]w[tv1]`). With 2 or more tiles it has the normal gaps.
 - `SUPER + Return` goes home to the herdr app.
+- `SUPER + Arrows` or `SUPER + H/J/K/L` moves focus. Add `SHIFT` to swap
+  the window in that direction.
+- `SUPER + left drag` moves a window. `SUPER + right drag` resizes it.
+- `SUPER + Escape` locks the screen. `SUPER + L` is a focus key.
 - `SUPER + Q` does not close the herdr app. It shows a hint.
 - `SUPER + /` shows all keys. The herdr app palette item "Show desktop keys"
   shows the same list.

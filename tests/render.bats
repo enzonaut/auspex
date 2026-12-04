@@ -126,3 +126,13 @@ tpl() {
     done < <(grep '^[a-z]' "$AUSPEX_REPO/design/directions/c/colors.toml")
     [ "$(cat "$AUSPEX_REPO/themes/current")" = avgvr ]
 }
+
+@test "hyprlock.conf renders with the SDDM backdrop, a 12-hour clock and no hex" {
+    local out="$TEST_TMP/hyprlock.conf"
+    auspex_render "$AUSPEX_REPO/themes/avgvr/colors.toml" "$AUSPEX_REPO/templates/hypr/hyprlock.conf.tpl" "$out"
+    grep -q '^    path = /usr/share/sddm/themes/avgvr/backdrop.png$' "$out"
+    grep -q 'date .*%-I:%M %p' "$out"
+    grep -q 'path = ~/.config/hypr/lock-rail.png$' "$out"
+    ! grep -q '{{' "$out"
+    ! grep -v '^#' "$AUSPEX_REPO/templates/hypr/hyprlock.conf.tpl" | grep -qE '#[0-9A-Fa-f]{3,8}'
+}

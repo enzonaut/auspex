@@ -21,6 +21,8 @@ Change the source in the repo, never the target.
 | `~/.config/hypr/hypridle.conf` | `config/hypr/hypridle.conf` | copy | hyprland |
 | `~/.icons/default/index.theme` | `config/icons/default/index.theme` | copy | hyprland |
 | `~/.config/hypr/hyprlock.conf` | `templates/hypr/hyprlock.conf.tpl` | render | hyprland |
+| `~/.config/hypr/lock-rail.png` | `themes/avgvr/generated/lock-rail.png` | copy | hyprland |
+| `~/.config/hypr/lock-rail-under.png` | `themes/avgvr/generated/lock-rail-under.png` | copy | hyprland |
 | `~/.config/waybar/config.jsonc` | `config/waybar/config.jsonc` | copy | hyprland |
 | `~/.config/mako/config` | `templates/mako/config.tpl` | render | hyprland |
 | `~/.config/fuzzel/fuzzel.ini` | `templates/fuzzel/fuzzel.ini.tpl` | render | hyprland |

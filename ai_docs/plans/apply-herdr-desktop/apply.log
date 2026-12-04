@@ -1,0 +1,364 @@
+== auspex apply --dry-run
+update    ~/.claude/settings.json
+--- ~/.claude/settings.json (live)
++++ ~/.claude/settings.json (new)
+@@ -144,7 +144,21 @@
+       "Edit(~/.config/herdr-app/mods/avgvr-spaces/main.js)",
+       "Write(~/.config/herdr-app/mods/avgvr-spaces/main.js)",
+       "Edit(~/.config/herdr-app/mods/avgvr-spaces/mod.json)",
+-      "Write(~/.config/herdr-app/mods/avgvr-spaces/mod.json)"
++      "Write(~/.config/herdr-app/mods/avgvr-spaces/mod.json)",
++      "Edit(~/.config/systemd/user/herdr-desktop.service)",
++      "Write(~/.config/systemd/user/herdr-desktop.service)",
++      "Edit(~/.config/hypr/equator.lua)",
++      "Write(~/.config/hypr/equator.lua)",
++      "Edit(~/.config/hypr/keys.txt)",
++      "Write(~/.config/hypr/keys.txt)",
++      "Edit(~/.icons/default/index.theme)",
++      "Write(~/.icons/default/index.theme)",
++      "Edit(~/.config/herdr-app/mods/auspex-keys/keys-data.js)",
++      "Write(~/.config/herdr-app/mods/auspex-keys/keys-data.js)",
++      "Edit(~/.config/herdr-app/mods/auspex-keys/main.js)",
++      "Write(~/.config/herdr-app/mods/auspex-keys/main.js)",
++      "Edit(~/.config/herdr-app/mods/auspex-keys/mod.json)",
++      "Write(~/.config/herdr-app/mods/auspex-keys/mod.json)"
+     ]
+   },
+   "model": "opus",
+update    ~/.claude/skills/auspex/SKILL.md
+--- ~/.claude/skills/auspex/SKILL.md (live)
++++ ~/.claude/skills/auspex/SKILL.md (new)
+@@ -80,7 +80,7 @@
+ | `reference/targets.md` | Each managed target and its source (generated) |
+ | `reference/apply-undo.md` | Plan, apply, drift, undo and generations |
+ | `reference/permissions.md` | The 3 levels and what to do at each |
+-| `reference/hyprland.md` | Where Hyprland settings go, reload, window rules |
++| `reference/hyprland.md` | Where Hyprland settings go, reload, window rules, herdr desktop, keys list, equator layout |
+ | `reference/kde.md` | What may change on KDE, and why so little |
+ | `reference/system-steps.md` | How to write and prepare a system step |
+ | `reference/theme.md` | The AVGVR theme: change a color, steps 050-080, the herdr app, recovery |
+update    ~/.claude/skills/auspex/reference/commands.md
+--- ~/.claude/skills/auspex/reference/commands.md (live)
++++ ~/.claude/skills/auspex/reference/commands.md (new)
+@@ -12,7 +12,7 @@
+ | `auspex check claude settings` | `none` | 1 | false | Test the ~/.claude/settings.json merger on fixtures and on a copy of the live file |
+ | `auspex check facts` | `[--no-display]` | 1 | false | Check that auspex facts prints valid JSON, works headless and runs in under 5 s |
+ | `auspex check hyprland` | `none` | 1 | false | Verify config/hypr/hyprland.lua with Hyprland, the 4 NVIDIA env vars and the monitor line |
+-| `auspex check hyprland rules` | `none` | 1 | false | Verify that config/hypr/hyprland.lua has a window rule for each row of spec 9.5 |
++| `auspex check hyprland rules` | `none` | 1 | false | Verify that config/hypr/hyprland.lua has a window rule for each row of spec 9.5, starts and stops herdr-desktop.service, and keeps workspace 1 for the herdr app |
+ | `auspex check kde shortcuts` | `none` | 1 | false | Test the KDE shortcut merger, its reload hooks and the live file for key conflicts |
+ | `auspex check kde untouched` | `none` | 1 | false | Verify that the manifest changes no KDE or Plasma file except the agent shortcuts |
+ | `auspex check keys` | `none` | 1 | false | Verify that each file made from config/agent-keys.conf is up to date |
+@@ -24,7 +24,7 @@
+ | `auspex check timer` | `none` | 1 | false | Verify the weekly update timer units and the update check flow |
+ | `auspex commands` | `[--markdown \| --check]` | 1 | false | Print the command list from the command headers, or check the headers |
+ | `auspex facts` | `[--json] [--logs] [--section <name>]` | 1 | false | Print the machine state: host, session, gpu, display, repo, packages, services, journal, disk |
+-| `auspex keys` | `render [--print]` | 1 | false | Make the desktop shortcut files from config/agent-keys.conf |
++| `auspex keys` | `render [--print]` | 1 | false | Make the desktop shortcut files and the keys list from the key config |
+ | `auspex legio` | `none` | 1 | false | Print the waybar LEGIO fleet counter as 1 JSON line from hc ls --json |
+ | `auspex migrate` | `[--pending]` | 2 | false | Run the pending migrations once each, or list them with --pending |
+ | `auspex plan` | `none` | 1 | false | Print what auspex apply would change, with a diff for each update and drift |
+update    ~/.claude/skills/auspex/reference/hyprland.md
+--- ~/.claude/skills/auspex/reference/hyprland.md (live)
++++ ~/.claude/skills/auspex/reference/hyprland.md (new)
+@@ -1,7 +1,8 @@
+ # Hyprland
+ 
+-Hyprland is a 2nd SDDM session beside Plasma. SDDM keeps Plasma as the
+-default. `auspex facts` tells which session runs now.
++Hyprland is a 2nd SDDM session beside Plasma. SDDM preselects Hyprland.
++Plasma is the fallback for 1 login. `auspex facts` tells which session runs
++now.
+ 
+ Check `reference/targets.md` before you edit: if a file has no manifest row,
+ it is not installed.
+@@ -60,14 +61,40 @@
+ 
+ ## The herdr app
+ 
+-The herdr app is the only terminal. `SUPER + Return` focuses it when a
+-`herdr-app` client runs, and starts it if not. Hyprland starts it at login on
+-workspace 1 with the exec rule `[workspace 1 silent] herdr-app`. The window
+-rule `class = "^herdr-app$"` tiles it on workspace 1.
++The herdr app is the only terminal. `herdr-desktop.service` starts it at
++login (see "herdr desktop" below). The window rule `class = "^herdr-app$"`
++tiles it on workspace 1.
+ 
+ Confirm the class with `hyprctl clients -j`. If the class is not `herdr-app`,
+ change the class in the bind, the window rule and `bin/auspex-check-hyprland-rules`.
+ 
++## herdr desktop
++
++- `herdr-desktop.service` runs the herdr app. Only the Hyprland hooks start
++  and stop it (`hyprland.start`, `hyprland.shutdown`). Never enable it.
++- Workspace 1 holds only the herdr app, with no gap and no border.
++- `SUPER + Return` goes home to the herdr app.
++- `SUPER + Q` does not close the herdr app. It shows a hint.
++- `SUPER + /` shows all keys. The herdr app palette item "Show desktop keys"
++  shows the same list.
++
++## Keys list
++
++Put a label line `-- key: <KEYS> | <TEXT>` before each new `hl.bind(`. Then
++run `auspex keys render`. `auspex check keys` fails when `keys.txt` or
++`keys-data.js` is out of date.
++
++## Tiling layout
++
++The layout is `equator` (`config/hypr/equator.lua`):
++
++- 1 window: it fills the work area.
++- 2 windows: 2 columns side by side.
++- 3 windows: top-left, top-right, bottom full width.
++- 4 windows: the 4 corners.
++- 5 windows: 3 on top, 2 on the bottom.
++- 6 windows: 3 on top, 3 on the bottom.
++
+ ## Refresh rate questions
+ 
+ "Why is my game at 60 Hz" is often the monitor mode or the game's own
+update    ~/.claude/skills/auspex/reference/layout.md
+--- ~/.claude/skills/auspex/reference/layout.md (live)
++++ ~/.claude/skills/auspex/reference/layout.md (new)
+@@ -5,6 +5,7 @@
+ 
+ | Folder | Role |
+ |---|---|
++| `ai_docs/` | Agent working notes: plans, handoffs, reports and reviews. Not installed anywhere. |
+ | `agent/` | This skill, in `agent/skills/auspex/`. `auspex apply` installs it to `~/.claude/skills/auspex/`. |
+ | `bin/` | The commands. `bin/auspex` is the router. Each `bin/auspex-<words>` file is 1 command with header lines (summary, args, level, requires-sudo). |
+ | `claude/` | Claude Code permission files. `claude/deny.json` holds level 3 deny rules. `claude/agent-settings.json` holds level 1 and 2 allow rules. |
+update    ~/.claude/skills/auspex/reference/targets.md
+--- ~/.claude/skills/auspex/reference/targets.md (live)
++++ ~/.claude/skills/auspex/reference/targets.md (new)
+@@ -13,9 +13,13 @@
+ | `~/.local/share/applications/auspex-agent.desktop` | `config/applications/auspex-agent.desktop` | copy | kde |
+ | `~/.config/systemd/user/auspex-update-check.service` | `systemd/user/auspex-update-check.service` | copy | any |
+ | `~/.config/systemd/user/auspex-update-check.timer` | `systemd/user/auspex-update-check.timer` | copy | any |
++| `~/.config/systemd/user/herdr-desktop.service` | `systemd/user/herdr-desktop.service` | copy | any |
+ | `~/.config/hypr/hyprland.lua` | `config/hypr/hyprland.lua` | copy | hyprland |
+ | `~/.config/hypr/agent-binds.lua` | `config/hypr/agent-binds.lua` | copy | hyprland |
++| `~/.config/hypr/equator.lua` | `config/hypr/equator.lua` | copy | any |
++| `~/.config/hypr/keys.txt` | `config/hypr/keys.txt` | copy | any |
+ | `~/.config/hypr/hypridle.conf` | `config/hypr/hypridle.conf` | copy | hyprland |
++| `~/.icons/default/index.theme` | `config/icons/default/index.theme` | copy | hyprland |
+ | `~/.config/hypr/hyprlock.conf` | `templates/hypr/hyprlock.conf.tpl` | render | hyprland |
+ | `~/.config/waybar/config.jsonc` | `config/waybar/config.jsonc` | copy | hyprland |
+ | `~/.config/mako/config` | `templates/mako/config.tpl` | render | hyprland |
+@@ -35,3 +39,6 @@
+ | `~/.config/herdr-app/layouts/avgvr.json` | `config/herdr-app/layouts/avgvr.json` | copy | any |
+ | `~/.config/herdr-app/mods/avgvr-spaces/main.js` | `config/herdr-app/mods/avgvr-spaces/main.js` | copy | any |
+ | `~/.config/herdr-app/mods/avgvr-spaces/mod.json` | `config/herdr-app/mods/avgvr-spaces/mod.json` | copy | any |
++| `~/.config/herdr-app/mods/auspex-keys/keys-data.js` | `config/herdr-app/mods/auspex-keys/keys-data.js` | copy | any |
++| `~/.config/herdr-app/mods/auspex-keys/main.js` | `config/herdr-app/mods/auspex-keys/main.js` | copy | any |
++| `~/.config/herdr-app/mods/auspex-keys/mod.json` | `config/herdr-app/mods/auspex-keys/mod.json` | copy | any |
+create    ~/.config/systemd/user/herdr-desktop.service
+update    ~/.config/hypr/hyprland.lua
+--- ~/.config/hypr/hyprland.lua (live)
++++ ~/.config/hypr/hyprland.lua (new)
+@@ -2,6 +2,10 @@
+ hl.env("__GLX_VENDOR_LIBRARY_NAME", "nvidia")
+ hl.env("NVD_BACKEND", "direct")
+ hl.env("GSK_RENDERER", "ngl")
++hl.env("XCURSOR_THEME", "Bibata-Modern-Classic")
++hl.env("XCURSOR_SIZE", "24")
++hl.env("HYPRCURSOR_THEME", "Bibata-Modern-Classic")
++hl.env("HYPRCURSOR_SIZE", "24")
+ 
+ hl.monitor({ output = "DP-2", mode = "5120x2160@165", position = "0x0", scale = 1 })
+ 
+@@ -19,9 +23,14 @@
+   },
+ })
+ 
++local herdr_start_check
++
+ hl.on("hyprland.start", function()
+-  hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP")
++  hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP HYPRLAND_INSTANCE_SIGNATURE")
+   hl.exec_cmd("/usr/lib/pam_kwallet_init")
++  hl.exec_cmd("gsettings set org.gnome.desktop.interface cursor-theme Bibata-Modern-Classic")
++  hl.exec_cmd("gsettings set org.gnome.desktop.interface cursor-size 24")
++  hl.exec_cmd("hyprctl setcursor Bibata-Modern-Classic 24")
+   hl.exec_cmd("hyprpaper")
+   hl.exec_cmd("waybar")
+   hl.exec_cmd("mako")
+@@ -29,23 +38,64 @@
+   hl.exec_cmd("systemctl --user start hyprpolkitagent")
+   hl.exec_cmd("nm-applet --indicator")
+   hl.exec_cmd("blueman-applet")
+-  hl.exec_cmd("[workspace 1 silent] herdr-app")
++  hl.exec_cmd("notify-send -a auspex -t 4000 'Starting herdr' 'SUPER+/ shows all keys. SUPER+Return goes home.'")
++  hl.exec_cmd("systemctl --user daemon-reload; systemctl --user reset-failed herdr-desktop.service; systemctl --user start herdr-desktop.service")
++  herdr_start_check = hl.timer(function()
++    if #hl.get_windows({ class = "herdr-app" }) == 0 then
++      hl.exec_cmd("notify-send -u critical 'herdr did not start' 'Press SUPER+Return to try again. Logs: journalctl --user -u herdr-desktop'")
++    end
++  end, { timeout = 15000, type = "oneshot" })
++end)
++
++hl.on("hyprland.shutdown", function()
++  hl.exec_cmd("systemctl --user stop herdr-desktop.service")
+ end)
+ 
+-hl.bind("SUPER + Return", hl.dsp.exec_cmd("hyprctl clients -j | jq -e '.[] | select(.class == \"herdr-app\")' >/dev/null && hyprctl dispatch focuswindow class:herdr-app || herdr-app"))
++-- key: SUPER + Return | Go home to herdr
++hl.bind("SUPER + Return", function()
++  hl.dispatch(hl.dsp.focus({ workspace = "1" }))
++  if #hl.get_windows({ class = "herdr-app" }) == 0 then
++    hl.exec_cmd("systemctl --user reset-failed herdr-desktop.service; systemctl --user start herdr-desktop.service")
++  end
++end)
++-- key: SUPER + / | Show all keys
++hl.bind("SUPER + slash", hl.dsp.exec_cmd("pidof fuzzel || fuzzel --dmenu --prompt 'Keys  ' --width 60 --lines 20 < ~/.config/hypr/keys.txt"))
++-- key: SUPER + Space | Open an app (launcher)
+ hl.bind("SUPER + Space", hl.dsp.exec_cmd("fuzzel"))
+-hl.bind("SUPER + Q", hl.dsp.window.close())
++-- key: SUPER + Q | Close the window (not herdr)
++hl.bind("SUPER + Q", function()
++  local w = hl.get_active_window()
++  if w and w.class == "herdr-app" then
++    hl.exec_cmd("notify-send -a auspex -t 2500 'herdr stays open' 'Close a tab inside herdr. SUPER+/ shows all keys.'")
++    return
++  end
++  hl.dispatch(hl.dsp.window.close())
++end)
++-- key: SUPER + F | Make the window fullscreen
+ hl.bind("SUPER + F", hl.dsp.window.fullscreen({ mode = "fullscreen" }))
++-- key: SUPER + V | Float or tile the window
+ hl.bind("SUPER + V", hl.dsp.window.float({ action = "toggle" }))
++-- key: SUPER + 1..9 | Go to workspace 1 to 9
+ for i = 1, 9 do
+   hl.bind("SUPER + " .. i, hl.dsp.focus({ workspace = tostring(i) }))
++end
++-- key: SUPER + SHIFT + 1..9 | Move window to workspace 1 to 9
++for i = 1, 9 do
+   hl.bind("SUPER + SHIFT + " .. i, hl.dsp.window.move({ workspace = tostring(i), follow = false }))
+ end
++-- key: Print | Take a screenshot of an area to edit
+ hl.bind("Print", hl.dsp.exec_cmd('grim -g "$(slurp)" - | satty -f -'))
++-- key: SHIFT + Print | Copy a screenshot of an area
+ hl.bind("SHIFT + Print", hl.dsp.exec_cmd('grim -g "$(slurp)" - | wl-copy'))
++-- key: SUPER + L | Lock the screen
+ hl.bind("SUPER + L", hl.dsp.exec_cmd("pidof hyprlock || hyprlock"))
+-hl.bind("SUPER + SHIFT + E", hl.dsp.exit())
++-- key: SUPER + SHIFT + E | Exit Hyprland
++hl.bind("SUPER + SHIFT + E", function()
++  hl.exec_cmd("systemctl --user stop herdr-desktop.service")
++  hl.dispatch(hl.dsp.exit())
++end)
+ 
++-- key: Media keys | Volume, mute, play, brightness
+ hl.bind("XF86AudioRaiseVolume", hl.dsp.exec_cmd("wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+"), { locked = true, repeating = true })
+ hl.bind("XF86AudioLowerVolume", hl.dsp.exec_cmd("wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"), { locked = true, repeating = true })
+ hl.bind("XF86AudioMute", hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"), { locked = true })
+@@ -61,6 +111,17 @@
+   or ((os.getenv("HOME") or "") .. "/.config/hypr/")
+ dofile(config_dir .. "agent-binds.lua")
+ 
++local equator = dofile(config_dir .. "equator.lua")
++hl.layout.register("equator", {
++  recalculate = function(ctx)
++    local boxes = equator.boxes(#ctx.targets, ctx.area)
++    for i, target in ipairs(ctx.targets) do
++      target:place(boxes[i])
++    end
++  end,
++})
++hl.config({ general = { layout = "equator" } })
++
+ local load_theme = loadfile(config_dir .. "theme.lua")
+ local theme = load_theme and load_theme()
+ if theme then
+@@ -88,3 +149,24 @@
+ hl.window_rule({ match = { class = "^xdg-desktop-portal-.*" }, float = true, center = true, size = { "monitor_w * 0.5", "monitor_h * 0.5" } })
+ hl.window_rule({ match = { class = "^(org\\.pulseaudio\\.pavucontrol|pavucontrol|blueman-manager|\\.blueman-manager-wrapped|nm-connection-editor)$" }, float = true })
+ 
++hl.workspace_rule({
++  workspace = "1",
++  gaps_in = 0, gaps_out = 0,
++  border_size = 0, no_rounding = true, no_shadow = true,
++  persistent = true,
++})
++
++local function move_off_workspace_one(w, follow)
++  if w.class == "herdr-app" or w.floating then return end
++  if not w.workspace or w.workspace.name ~= "1" then return end
++  hl.dispatch(hl.dsp.window.move({ workspace = "2", window = w, follow = follow }))
++end
++
++hl.on("window.open", function(w)
++  move_off_workspace_one(w, true)
++end)
++
++hl.on("window.move_to_workspace", function(w)
++  move_off_workspace_one(w, false)
++end)
++
+update    ~/.config/hypr/agent-binds.lua
+--- ~/.config/hypr/agent-binds.lua (live)
++++ ~/.config/hypr/agent-binds.lua (new)
+@@ -1,2 +1,3 @@
+ -- Made by auspex keys render from config/agent-keys.conf. Do not edit.
++-- key: SUPER + ALT + A | Open a Claude agent window
+ hl.bind("SUPER + ALT + A", hl.dsp.exec_cmd("auspex agent --window"))
+create    ~/.config/hypr/equator.lua
+create    ~/.config/hypr/keys.txt
+create    ~/.icons/default/index.theme
+create    ~/.config/herdr-app/mods/auspex-keys/keys-data.js
+create    ~/.config/herdr-app/mods/auspex-keys/main.js
+create    ~/.config/herdr-app/mods/auspex-keys/mod.json
+would write generation 6
+exit=0
+
+== auspex apply
+generation 6
+update    ~/.claude/settings.json
+update    ~/.claude/skills/auspex/SKILL.md
+update    ~/.claude/skills/auspex/reference/commands.md
+update    ~/.claude/skills/auspex/reference/hyprland.md
+update    ~/.claude/skills/auspex/reference/layout.md
+update    ~/.claude/skills/auspex/reference/targets.md
+create    ~/.config/systemd/user/herdr-desktop.service
+update    ~/.config/hypr/hyprland.lua
+update    ~/.config/hypr/agent-binds.lua
+create    ~/.config/hypr/equator.lua
+create    ~/.config/hypr/keys.txt
+create    ~/.icons/default/index.theme
+create    ~/.config/herdr-app/mods/auspex-keys/keys-data.js
+create    ~/.config/herdr-app/mods/auspex-keys/main.js
+create    ~/.config/herdr-app/mods/auspex-keys/mod.json
+exit=0
+
+== auspex check --no-display
+ok   commands
+ok   agent
+ok   apply
+ok   claude-settings
+ok   facts
+ok   hyprland
+ok   hyprland-rules
+ok   kde-shortcuts
+ok   kde-untouched
+ok   keys
+ok   permissions
+ok   shell
+ok   skill
+ok   system-steps
+ok   theme
+ok   timer
+16 ok, 0 failed, 0 skipped
+exit=0
+
+== systemctl --user daemon-reload
+exit=0
+
+== systemctl --user status herdr-desktop.service --no-pager
+○ herdr-desktop.service - herdr app as the auspex Hyprland home screen
+     Loaded: loaded (/home/lordvader/.config/systemd/user/herdr-desktop.service; static)
+     Active: inactive (dead)
+exit=3
+
+== gsettings get org.gnome.desktop.interface cursor-theme
+'default'
+exit=0
