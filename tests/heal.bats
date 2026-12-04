@@ -428,3 +428,26 @@ run_dir='20270115T080000Z'
     [ ! -e "$(heal_dir)/triggers" ]
     [ "$(grep -c $'\tgate\tnot Hyprland$' "$(heal_dir)/heal.log")" -eq 1 ]
 }
+
+@test "run: releases the apply lock, so an apply during the run can take it" {
+    one_instance sigA $$
+    cp -a "$AUSPEX_REPO/tests/fixtures/apply/repo/." "$AUSPEX/"
+    mkdir -p "$AUSPEX/migrations" "$AUSPEX/hooks/post-apply.d" \
+        "$AUSPEX/hooks/post-undo.d" "$AUSPEX/hooks/post-system-step.d" \
+        "$AUSPEX/hooks/theme-set.d"
+    make_fake snapper 'exit 1'
+    make_fake makoctl
+    make_fake pgrep 'exit 1'
+    # shellcheck disable=SC2016 # the stub expands these at run time
+    stub_system_steps_script '"$AUSPEX/bin/auspex" apply >"$BATS_TEST_TMPDIR/apply.out" 2>&1
+echo "$?" >"$BATS_TEST_TMPDIR/apply.rc"'
+    git -C "$AUSPEX" init -q -b main
+    git -C "$AUSPEX" add -A
+    git -C "$AUSPEX" -c user.name=auspex-test -c user.email=test@example.invalid \
+        commit -q -m fixture
+    run auspex heal run
+    [ "$status" -eq 0 ]
+    [ -e "$BATS_TEST_TMPDIR/apply.rc" ]
+    refute_grep "another apply or undo holds" "$BATS_TEST_TMPDIR/apply.out"
+    [ "$(cat "$BATS_TEST_TMPDIR/apply.rc")" -eq 0 ]
+}
