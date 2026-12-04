@@ -20,8 +20,33 @@ cmd_check() {
     return 1
 }
 
+# A kick never fails: apply, undo, Hyprland and units call it.
+cmd_kick() {
+    [[ $# -eq 1 && -n "$1" ]] || auspex_die "$usage" 2
+    heal_kick "$1" || true
+    return 0
+}
+
+cmd_off() {
+    local reason=""
+    case "$#:${1:-}" in
+        0:) ;;
+        2:--reason) reason="$2" ;;
+        *) auspex_die "$usage" 2 ;;
+    esac
+    heal_off "$reason"
+}
+
+cmd_on() {
+    [[ $# -eq 0 ]] || auspex_die "$usage" 2
+    heal_on
+}
+
 case "${1:-}" in
     check) shift; cmd_check "$@" ;;
-    kick | run | off | on | status | log) auspex_die "auspex heal $1: not built yet" 2 ;;
+    kick) shift; cmd_kick "$@" ;;
+    off) shift; cmd_off "$@" ;;
+    on) shift; cmd_on "$@" ;;
+    run | status | log) auspex_die "auspex heal $1: not built yet" 2 ;;
     *) auspex_die "$usage" 2 ;;
 esac

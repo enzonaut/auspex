@@ -9,5 +9,5 @@ case "${1:-}" in
         printf '%s\n' "$state"
         [[ "$state" == failed ]]
         ;;
-    *) exit 0 ;;
+    *) [[ ! -e "$stub/systemctl-fail" ]] ;;
 esac

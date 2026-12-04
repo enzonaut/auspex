@@ -239,3 +239,60 @@ auspex_hash_string() {
     after="$(find "$HOME" "$AUSPEX_STATE" -path "$AUSPEX_STATE/heal" -prune -o -printf '%p %s %T@\n' | sort)"
     [ "$before" = "$after" ]
 }
+
+start_call='systemctl --user start --no-block auspex-heal.service'
+
+count_calls() {
+    grep -c "^$1" "$BATS_TEST_TMPDIR/calls" || true
+}
+
+@test "kick: appends 1 trigger line and starts the heal unit without a wait" {
+    one_instance sigA $$
+    run auspex heal kick apply:7
+    [ "$status" -eq 0 ]
+    [ "$(wc -l <"$AUSPEX_STATE/heal/triggers")" -eq 1 ]
+    grep -qxP '2027-01-15T08:00:00Z\tapply:7' "$AUSPEX_STATE/heal/triggers"
+    grep -qx "$start_call" "$BATS_TEST_TMPDIR/calls"
+}
+
+@test "kick: exits 0 when systemctl fails" {
+    one_instance sigA $$
+    touch "$STUB/systemctl-fail"
+    run auspex heal kick apply:7
+    [ "$status" -eq 0 ]
+    grep -qx "$start_call" "$BATS_TEST_TMPDIR/calls"
+    grep -qP '\tapply:7$' "$AUSPEX_STATE/heal/triggers"
+}
+
+@test "kick: unit-failed trigger adds 1 unit-failed line" {
+    one_instance sigA $$
+    run auspex heal kick unit-failed:herdr-desktop.service
+    [ "$status" -eq 0 ]
+    [ "$(grep -cP '\tunit-failed:herdr-desktop.service$' "$AUSPEX_STATE/heal/triggers")" -eq 1 ]
+}
+
+@test "kick: with AUSPEX_HEAL_RUN set, records the line and calls no systemctl" {
+    one_instance sigA $$
+    AUSPEX_HEAL_RUN=r1 run auspex heal kick apply:8
+    [ "$status" -eq 0 ]
+    grep -qP '\tapply:8$' "$AUSPEX_STATE/heal/triggers"
+    [ "$(count_calls systemctl)" -eq 0 ]
+}
+
+@test "off: writes the time and the reason, and on removes it" {
+    run auspex heal off --reason "game night"
+    [ "$status" -eq 0 ]
+    grep -qxP '2027-01-15T08:00:00Z\tgame night' "$AUSPEX_STATE/heal/off"
+    run auspex heal on
+    [ "$status" -eq 0 ]
+    [ ! -e "$AUSPEX_STATE/heal/off" ]
+}
+
+@test "off: rejects a bad argument" {
+    run auspex heal off --what
+    [ "$status" -eq 2 ]
+    run auspex heal on x
+    [ "$status" -eq 2 ]
+    run auspex heal kick
+    [ "$status" -eq 2 ]
+}
