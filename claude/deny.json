@@ -64,6 +64,8 @@
       "Write(~/.config/hypr/hyprland.lua)",
       "Edit(~/.config/hypr/agent-binds.lua)",
       "Write(~/.config/hypr/agent-binds.lua)",
+      "Edit(~/.config/hypr/equator.lua)",
+      "Write(~/.config/hypr/equator.lua)",
       "Edit(~/.config/hypr/keys.txt)",
       "Write(~/.config/hypr/keys.txt)",
       "Edit(~/.config/hypr/hypridle.conf)",
