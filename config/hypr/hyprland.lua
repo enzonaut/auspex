@@ -33,7 +33,7 @@ hl.on("hyprland.start", function()
 end)
 
 hl.bind("SUPER + Return", hl.dsp.exec_cmd("hyprctl clients -j | jq -e '.[] | select(.class == \"herdr-app\")' >/dev/null && hyprctl dispatch focuswindow class:herdr-app || herdr-app"))
-hl.bind("SUPER + D", hl.dsp.exec_cmd("fuzzel"))
+hl.bind("SUPER + Space", hl.dsp.exec_cmd("fuzzel"))
 hl.bind("SUPER + Q", hl.dsp.window.close())
 hl.bind("SUPER + F", hl.dsp.window.fullscreen({ mode = "fullscreen" }))
 hl.bind("SUPER + V", hl.dsp.window.float({ action = "toggle" }))
