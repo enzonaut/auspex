@@ -319,7 +319,7 @@ check_hyprland_config() {
     dir="$home/.config/hypr"
     mkdir -p "$dir"
     auspex_render "$PALETTE" "$AUSPEX/templates/hypr/theme.lua.tpl" "$dir/theme.lua" || return 1
-    cp "$AUSPEX/config/hypr/hyprland.lua" "$AUSPEX/config/hypr/agent-binds.lua" "$dir/"
+    cp "$AUSPEX/config/hypr/hyprland.lua" "$AUSPEX/config/hypr/agent-binds.lua" "$AUSPEX/config/hypr/equator.lua" "$dir/"
     if ! out="$(HOME="$home" Hyprland --verify-config -c "$dir/hyprland.lua" 2>&1)"; then
         printf '%s\n' "$out" | tail -5
         fail 'Hyprland --verify-config failed on the rendered config'
