@@ -9,5 +9,6 @@ Type=simple
 ExecCondition=/bin/sh -c 'test -n "$HYPRLAND_INSTANCE_SIGNATURE" && test -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"'
 ExecStart=%h/.local/bin/herdr-app
 Restart=always
+RestartMode=direct
 RestartSec=1
 TimeoutStopSec=5

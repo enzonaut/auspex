@@ -82,6 +82,13 @@ systemd_target_meta() {
     grep -q '^ExecCondition=.*HYPRLAND_INSTANCE_SIGNATURE' "$d"
 }
 
+# RestartMode=normal (the default) passes through the failed state on each
+# auto-restart, so OnFailure= would kick on every crash (systemd v254 NEWS).
+@test "the desktop unit kicks only after the start limit (RestartMode=direct in [Service])" {
+    run awk '/^\[/{s=$0} s=="[Service]" && $0=="RestartMode=direct"{n++} END{print n+0}' "$UNITS/herdr-desktop.service"
+    [ "$output" = 1 ]
+}
+
 @test "no heal unit restarts (no resident daemon)" {
     refute_grep -E '^Restart=' "$UNITS/auspex-heal.service" "$UNITS/auspex-heal.timer" "$UNITS/auspex-heal-kick@.service"
 }
