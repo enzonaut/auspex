@@ -842,6 +842,89 @@ agent_outcome() {
     [ "$(agent_outcome "$id")" = fixed ]
 }
 
+# apply_repo: the apply fixture repo in git, with generation 1 applied by
+# the operator. bin/auspex apply and undo run only in this temp repo.
+apply_repo() {
+    cp -a "$AUSPEX_REPO/tests/fixtures/apply/repo/." "$AUSPEX/"
+    mkdir -p "$AUSPEX/migrations" "$AUSPEX/hooks/post-apply.d" \
+        "$AUSPEX/hooks/post-undo.d" "$AUSPEX/hooks/post-system-step.d" \
+        "$AUSPEX/hooks/theme-set.d"
+    make_fake snapper 'exit 1'
+    make_fake makoctl
+    make_fake pgrep 'exit 1'
+    export GIT_AUTHOR_NAME=auspex-test GIT_AUTHOR_EMAIL=test@example.invalid
+    export GIT_COMMITTER_NAME=auspex-test GIT_COMMITTER_EMAIL=test@example.invalid
+    git -C "$AUSPEX" init -q -b main
+    git -C "$AUSPEX" add -A
+    git -C "$AUSPEX" commit -q -m fixture
+    "$AUSPEX/bin/auspex" apply --reason base >/dev/null
+    rm -f "$(heal_dir)/triggers"
+}
+
+last_gen() {
+    find "$AUSPEX_STATE/generations" -mindepth 1 -maxdepth 1 -name '[0-9]*' | sort | tail -1
+}
+
+@test "R12: a failed fix is undone: undo generation, revert commit, no tree change, patch saved" {
+    hypr_fault
+    apply_repo
+    head="$(git -C "$AUSPEX" rev-parse HEAD)"
+    echo 'heal %id|config/app/app.conf|a=2' >"$STUB/agent-commits"
+    touch "$STUB/agent-applies"
+    printf '%s\n' 'config/tree/one.txt|one changed' 'notes.txt|new' >"$STUB/agent-dirty"
+    run auspex heal run
+    [ "$status" -eq 0 ]
+    [ "$(cat "$BATS_TEST_TMPDIR/agent-apply.rc")" -eq 0 ]
+    id="$(cut -f1 "$(heal_dir)/$run_dir/probe-before.txt")"
+    [ "$(agent_outcome "$id")" = "not fixed" ]
+    [ "$(basename "$(last_gen)")" = 0003 ]
+    [ "$(jq -r .kind "$(last_gen)/meta.json")" = undo ]
+    [ "$(cat "$HOME/.config/app/app.conf")" = a=1 ]
+    [ "$(git -C "$AUSPEX" log -1 --format=%s)" = "Revert \"heal $id\"" ]
+    [ -z "$(git -C "$AUSPEX" diff "$head")" ]
+    [ -z "$(git -C "$AUSPEX" status --porcelain)" ]
+    grep -qx '+a=2' "$(heal_dir)/$run_dir/$id/agent.patch"
+    grep -qx '+one changed' "$(heal_dir)/$run_dir/$id/agent.patch"
+    [ "$(jq -r '.attempts[-1].undo' "$(heal_dir)/faults/$id.json")" = undone ]
+    [ "$(log_count '\tundo\tundone$')" -eq 1 ]
+    grep -q "Agent: not fixed, undone" "$(heal_dir)/$run_dir/report.md"
+}
+
+@test "R12 guard: an operator commit during the agent gives no undo, no revert and not undone" {
+    hypr_fault
+    apply_repo
+    printf '%s\n' 'heal %id|config/app/app.conf|a=2' 'tweak kv|config/kv/owned.kv|x=2' >"$STUB/agent-commits"
+    touch "$STUB/agent-applies"
+    run auspex heal run
+    [ "$status" -eq 0 ]
+    id="$(cut -f1 "$(heal_dir)/$run_dir/probe-before.txt")"
+    [ "$(agent_outcome "$id")" = "not fixed" ]
+    [ "$(basename "$(last_gen)")" = 0002 ]
+    [ "$(jq -r .kind "$(last_gen)/meta.json")" = apply ]
+    [ "$(git -C "$AUSPEX" log -1 --format=%s)" = "tweak kv" ]
+    [ "$(cat "$HOME/.config/app/app.conf")" = a=2 ]
+    grep -qx '+a=2' "$(heal_dir)/$run_dir/$id/agent.patch"
+    [ "$(jq -r '.attempts[-1].undo' "$(heal_dir)/faults/$id.json")" = "not undone" ]
+    [ "$(log_count '\tundo\tnot undone$')" -eq 1 ]
+}
+
+@test "R12 abort: a revert conflict leaves no revert in progress and gives not undone" {
+    hypr_fault
+    apply_repo
+    printf '%s\n' 'heal %id|config/app/app.conf|a=2' 'heal other|config/app/app.conf|a=3' >"$STUB/agent-commits"
+    run auspex heal run
+    [ "$status" -eq 0 ]
+    id="$(cut -f1 "$(heal_dir)/$run_dir/probe-before.txt")"
+    [ "$(agent_outcome "$id")" = "not fixed" ]
+    [ ! -e "$AUSPEX/.git/REVERT_HEAD" ]
+    [ ! -e "$AUSPEX/.git/sequencer" ]
+    [ "$(git -C "$AUSPEX" log -1 --format=%s)" = "heal other" ]
+    [ -z "$(git -C "$AUSPEX" status --porcelain)" ]
+    [ "$(cat "$AUSPEX/config/app/app.conf")" = a=3 ]
+    grep -qx '+a=3' "$(heal_dir)/$run_dir/$id/agent.patch"
+    [ "$(jq -r '.attempts[-1].undo' "$(heal_dir)/faults/$id.json")" = "not undone" ]
+}
+
 @test "fixed comes back: fixed at t=0, back at t=60 gives 1 failed attempt" {
     hypr_fault
     git_repo
