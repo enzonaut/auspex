@@ -7,7 +7,11 @@ setup() {
     make_repo_copy
     mkdir -p "$AUSPEX/design/directions" "$AUSPEX/themes/avgvr" "$AUSPEX/system/files"
     cp -a "$AUSPEX_REPO/design/directions/c" "$AUSPEX/design/directions/"
-    make_fake resvg 'out="${*: -1}"; printf "PNG %s\n" "${*: -2:1}" >"$out"'
+    cp -a "$AUSPEX_REPO/themes/avgvr/sddm" "$AUSPEX_REPO/themes/avgvr/plymouth" \
+        "$AUSPEX_REPO/themes/avgvr/colors.toml" "$AUSPEX/themes/avgvr/"
+    cp -a "$AUSPEX_REPO/templates" "$AUSPEX/"
+    make_fake herdr-app '[ "${1:-}" = check ]'
+    make_fake resvg 'out="${*: -1}"; in="${*: -2:1}"; printf "PNG %s\n" "${in##*/}" >"$out"'
 }
 
 teardown() {
@@ -109,7 +113,7 @@ teardown() {
 
 theme_repo_copy() {
     cp -a "$AUSPEX_REPO/themes" "$AUSPEX_REPO/system" "$AUSPEX_REPO/templates" \
-        "$AUSPEX_REPO/manifest" "$AUSPEX/"
+        "$AUSPEX_REPO/manifest" "$AUSPEX_REPO/config" "$AUSPEX/"
 }
 
 @test "check theme passes on the repo" {

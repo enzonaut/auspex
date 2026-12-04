@@ -307,12 +307,12 @@ Rectangle {
             font.pixelSize: 56 * root.d
             font.letterSpacing: font.pixelSize * 0.06
             color: config.gold
-            text: Qt.formatTime(new Date(), "HH:mm")
+            text: Qt.formatTime(new Date(), "h:mm AP")
             Timer {
                 interval: 1000
                 running: true
                 repeat: true
-                onTriggered: clock.text = Qt.formatTime(new Date(), "HH:mm")
+                onTriggered: clock.text = Qt.formatTime(new Date(), "h:mm AP")
             }
         }
     }

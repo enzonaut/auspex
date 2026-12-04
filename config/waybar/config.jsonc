@@ -15,7 +15,7 @@
         "persistent-workspaces": { "*": 5 }
     },
     "custom/legio": { "exec": "auspex-legio", "return-type": "json", "interval": 5 },
-    "clock": { "format": "{:%A %d %B   %H:%M}" },
+    "clock": { "format": "{:%A %d %B   %I:%M %p}" },
     "pulseaudio": {
         "format": "[ VOL {volume} ]",
         "format-muted": "[ MUTE ]",
