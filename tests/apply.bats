@@ -504,3 +504,19 @@ render_setup() {
     [ ! -e "$HOME/.config/hypr/hyprland.lua" ]
     [ ! -e "$HOME/.config/hypr/equator.lua" ]
 }
+
+@test "the icons row installs the default cursor theme to ~/.icons/default/index.theme" {
+    row='config/icons/default/index.theme	~/.icons/default/index.theme	copy	hyprland'
+    grep -qxF "$row" "$AUSPEX_REPO/manifest/user.tsv"
+    for tool in Edit Write; do
+        grep -qF "\"$tool(~/.icons/default/index.theme)\"" "$AUSPEX_REPO/claude/deny.json"
+    done
+    mkdir -p "$AUSPEX/config/icons/default"
+    cp "$AUSPEX_REPO/config/icons/default/index.theme" "$AUSPEX/config/icons/default/"
+    printf '%s\n' "$row" >>"$AUSPEX/manifest/user.tsv"
+    repo_commit "icons row"
+    run auspex apply
+    [ "$status" -eq 0 ]
+    grep -qx '\[Icon Theme\]' "$HOME/.icons/default/index.theme"
+    grep -qx 'Inherits=Bibata-Modern-Classic' "$HOME/.icons/default/index.theme"
+}

@@ -307,6 +307,21 @@ bind_body() {
     [ "$status" -eq 1 ]
 }
 
+@test "hyprland.lua sets the Bibata-Modern-Classic cursor at size 24 in the env" {
+    f="$AUSPEX_REPO/config/hypr/hyprland.lua"
+    grep -qxF 'hl.env("XCURSOR_THEME", "Bibata-Modern-Classic")' "$f"
+    grep -qxF 'hl.env("XCURSOR_SIZE", "24")' "$f"
+    grep -qxF 'hl.env("HYPRCURSOR_THEME", "Bibata-Modern-Classic")' "$f"
+    grep -qxF 'hl.env("HYPRCURSOR_SIZE", "24")' "$f"
+}
+
+@test "the start hook sets the cursor in gsettings and in Hyprland" {
+    body="$(hook_body hyprland.start "$AUSPEX_REPO/config/hypr/hyprland.lua")"
+    grep -qF 'gsettings set org.gnome.desktop.interface cursor-theme Bibata-Modern-Classic' <<<"$body"
+    grep -qF 'gsettings set org.gnome.desktop.interface cursor-size 24' <<<"$body"
+    grep -qF 'hyprctl setcursor Bibata-Modern-Classic 24' <<<"$body"
+}
+
 equator_boxes() {
     command -v lua >/dev/null 2>&1 || skip "lua is not installed"
     run lua - "$AUSPEX_REPO/config/hypr/equator.lua" "$@" <<<'
