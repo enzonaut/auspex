@@ -80,7 +80,7 @@ the operator applies.
 | `reference/targets.md` | Each managed target and its source (generated) |
 | `reference/apply-undo.md` | Plan, apply, drift, undo and generations |
 | `reference/permissions.md` | The 3 levels and what to do at each |
-| `reference/hyprland.md` | Where Hyprland settings go, reload, window rules |
+| `reference/hyprland.md` | Where Hyprland settings go, reload, window rules, herdr desktop, keys list, equator layout |
 | `reference/kde.md` | What may change on KDE, and why so little |
 | `reference/system-steps.md` | How to write and prepare a system step |
 | `reference/theme.md` | The AVGVR theme: change a color, steps 050-080, the herdr app, recovery |
