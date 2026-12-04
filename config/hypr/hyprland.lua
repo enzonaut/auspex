@@ -141,7 +141,8 @@ hl.layout.register("equator", {
     end
   end,
 })
-hl.config({ general = { layout = "equator" } })
+-- Hyprland names a registered Lua layout "lua:<name>". A bare name is unknown and gives dwindle.
+hl.config({ general = { layout = "lua:equator" } })
 
 local load_theme = loadfile(config_dir .. "theme.lua")
 local theme = load_theme and load_theme()
