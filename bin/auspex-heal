@@ -11,7 +11,6 @@ source "$AUSPEX/lib/heal.sh"
 
 usage="usage: auspex heal check|kick <trigger>|run|off [--reason <text>]|on|status|log [<n>]"
 
-# cmd_check: print 1 line per fault; exit 1 when there is a fault, else 0.
 cmd_check() {
     [[ $# -eq 0 ]] || auspex_die "$usage" 2
     local faults

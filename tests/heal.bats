@@ -1,7 +1,4 @@
 #!/usr/bin/env bats
-# Tests for auspex heal (docs/specs/self-heal.md, section 17.1). Each test
-# runs against a copy of the repo, a temp HOME and AUSPEX_STATE, and the
-# stubs in tests/fixtures/heal/bin. No test needs a display.
 
 load test_helper
 
@@ -24,8 +21,6 @@ teardown() {
     auspex_test_teardown
 }
 
-# stub_system_steps <exit> <output>: replace the system-steps check in the
-# repo copy, so the system-step probe reads canned output.
 stub_system_steps() {
     cat >"$AUSPEX/bin/auspex-check-system-steps" <<EOF
 #!/usr/bin/env bash
@@ -36,13 +31,11 @@ EOF
     chmod +x "$AUSPEX/bin/auspex-check-system-steps"
 }
 
-# one_instance <sig> <pid> [<time>]: hyprctl instances -j gives 1 entry.
 one_instance() {
     printf '[{"instance":"%s","time":%s,"pid":%s,"wl_socket":"wayland-1"}]\n' \
         "$1" "${3:-100}" "$2" >"$STUB/instances.json"
 }
 
-# configerrors <json array>: the answer of hyprctl -i <sig> -j configerrors.
 configerrors() {
     printf '%s\n' "$1" >"$STUB/configerrors.json"
 }
@@ -70,14 +63,12 @@ configerrors() {
     [ "$output" = active ]
 }
 
-# seed_target <rel> <content> <mode>: write ~/<rel> and its index row.
 seed_target() {
     mkdir -p "$(dirname "$HOME/$1")"
     printf '%s\n' "$2" >"$HOME/$1"
     printf '%s\t%s\t%s\n' "$(auspex_hash_string "$2"$'\n')" "$3" "$1" >>"$AUSPEX_STATE/targets.tsv"
 }
 
-# auspex_hash_string from lib/common.sh, for seed_target.
 auspex_hash_string() {
     local out
     out="$(printf '%s' "$1" | sha256sum)"

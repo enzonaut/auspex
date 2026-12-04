@@ -59,8 +59,6 @@ probe_hypr_config() {
     done < <(jq -r '.[]? | strings | gsub("[\t\n]"; " ")' <<<"$json" 2>/dev/null)
 }
 
-# heal_units: the user units that auspex owns, without the heal units and
-# without template units.
 heal_units() {
     local f unit
     {
@@ -82,9 +80,6 @@ probe_unit_failed() {
     done < <(heal_units)
 }
 
-# probe_apply_drift: compare each copy, render and tree target with the
-# hash in the apply index. Merge targets are left out: auspex owns only
-# some keys in them, so a hand edit there is normal.
 probe_apply_drift() {
     local index hash mode rel now shown
     index="$(auspex_index_file)"
@@ -114,7 +109,6 @@ probe_system_step() {
     done <<<"$out"
 }
 
-# heal_check: run the 4 probes in a fixed order and print their faults.
 heal_check() {
     probe_hypr_config
     probe_unit_failed

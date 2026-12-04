@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Stub auspex-agent for tests/heal.bats: logs its arguments and prints
-# stub/agent-output, else a fixed line. It never starts claude.
 printf 'auspex-agent %s\n' "$*" >>"$BATS_TEST_TMPDIR/calls"
 if [[ -f "$BATS_TEST_TMPDIR/stub/agent-output" ]]; then
     cat "$BATS_TEST_TMPDIR/stub/agent-output"

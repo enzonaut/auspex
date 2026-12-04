@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Stub systemctl for tests/heal.bats. It logs each call. "is-failed <unit>"
-# prints $BATS_TEST_TMPDIR/stub/is-failed/<unit>, else "active", and exits 0
-# only when the state is "failed", as the real command does.
 stub="$BATS_TEST_TMPDIR/stub"
 printf 'systemctl %s\n' "$*" >>"$BATS_TEST_TMPDIR/calls"
 [[ "${1:-}" == --user ]] && shift

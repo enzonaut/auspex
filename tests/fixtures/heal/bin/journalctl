@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Stub journalctl for tests/heal.bats: logs the call, prints stub/journal.
 printf 'journalctl %s\n' "$*" >>"$BATS_TEST_TMPDIR/calls"
 [[ -f "$BATS_TEST_TMPDIR/stub/journal" ]] && cat "$BATS_TEST_TMPDIR/stub/journal"
 exit 0
