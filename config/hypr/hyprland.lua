@@ -115,3 +115,27 @@ hl.window_rule({ match = { title = "^(Open File|Save File).*" }, float = true, c
 hl.window_rule({ match = { class = "^xdg-desktop-portal-.*" }, float = true, center = true, size = { "monitor_w * 0.5", "monitor_h * 0.5" } })
 hl.window_rule({ match = { class = "^(org\\.pulseaudio\\.pavucontrol|pavucontrol|blueman-manager|\\.blueman-manager-wrapped|nm-connection-editor)$" }, float = true })
 
+-- Workspace 1 holds only the herdr app, edge to edge (spec 5.1).
+hl.workspace_rule({
+  workspace = "1",
+  gaps_in = 0, gaps_out = 0,
+  border_size = 0, no_rounding = true, no_shadow = true,
+  persistent = true,
+})
+
+-- A tiled window that is not the herdr app goes from workspace 1 to
+-- workspace 2 (spec 5.3). Floating windows stay where they are.
+local function move_off_workspace_one(w, follow)
+  if w.class == "herdr-app" or w.floating then return end
+  if not w.workspace or w.workspace.name ~= "1" then return end
+  hl.dispatch(hl.dsp.window.move({ workspace = "2", window = w, follow = follow }))
+end
+
+hl.on("window.open", function(w)
+  move_off_workspace_one(w, true)
+end)
+
+hl.on("window.move_to_workspace", function(w)
+  move_off_workspace_one(w, false)
+end)
+

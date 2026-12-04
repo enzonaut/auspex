@@ -249,6 +249,38 @@ bind_body() {
     [[ "$output" == *"FAIL herdr app"* ]]
 }
 
+@test "the workspace 1 rule sets no gaps and no border" {
+    run auspex check hyprland-rules
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"ok   workspace 1 rule sets gaps_in = 0"* ]]
+    [[ "$output" == *"ok   workspace 1 rule sets gaps_out = 0"* ]]
+    [[ "$output" == *"ok   workspace 1 rule sets border_size = 0"* ]]
+}
+
+@test "check hyprland-rules fails when the workspace 1 rule is missing" {
+    hypr_repo_copy
+    sed -i '/^hl\.workspace_rule(/,/^})/d' "$AUSPEX/config/hypr/hyprland.lua"
+    run auspex check hyprland-rules
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"FAIL workspace 1 rule: missing"* ]]
+}
+
+@test "check hyprland-rules fails when the workspace 1 rule keeps a border" {
+    hypr_repo_copy
+    sed -i 's/border_size = 0,/border_size = 2,/' "$AUSPEX/config/hypr/hyprland.lua"
+    run auspex check hyprland-rules
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"FAIL workspace 1 rule: no border_size = 0"* ]]
+}
+
+@test "check hyprland-rules fails when the window.open hook is missing" {
+    hypr_repo_copy
+    sed -i 's/hl.on("window.open"/hl.on("window.close"/' "$AUSPEX/config/hypr/hyprland.lua"
+    run auspex check hyprland-rules
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"FAIL window.open hook: missing"* ]]
+}
+
 @test "SUPER+Space execs fuzzel and no bind is SUPER+D" {
     f="$AUSPEX_REPO/config/hypr/hyprland.lua"
     grep -qF 'hl.bind("SUPER + Space", hl.dsp.exec_cmd("fuzzel"))' "$f"
