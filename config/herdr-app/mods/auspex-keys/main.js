@@ -1,6 +1,3 @@
-// The desktop keys list. The rows come from keys-data.js, which
-// `auspex keys render` makes from config/hypr. Do not edit that file.
-
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { theme } from "herdr";
