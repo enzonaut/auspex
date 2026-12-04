@@ -388,3 +388,43 @@ run_dir='20270115T080000Z'
     [ -d "$(heal_dir)/20270110T000000Z" ]
     [ -d "$(heal_dir)/faults" ]
 }
+
+@test "off: kick calls no systemctl and run calls no probe; after on both work" {
+    one_instance sigA $$
+    run auspex heal off --reason test
+    : >"$BATS_TEST_TMPDIR/calls"
+    run auspex heal kick apply:7
+    [ "$status" -eq 0 ]
+    run auspex heal run
+    [ "$status" -eq 0 ]
+    [ "$(count_calls systemctl)" -eq 0 ]
+    [ "$(count_calls auspex-check-system-steps)" -eq 0 ]
+    [ ! -e "$(heal_dir)/triggers" ]
+    run auspex heal on
+    run auspex heal kick apply:7
+    [ "$(count_calls 'systemctl --user start --no-block auspex-heal.service')" -eq 1 ]
+    run auspex heal run
+    [ "$(count_calls auspex-check-system-steps)" -eq 1 ]
+}
+
+@test "AUSPEX_HEAL=0: kick and run make no call" {
+    one_instance sigA $$
+    AUSPEX_HEAL=0 run auspex heal kick x
+    [ "$status" -eq 0 ]
+    AUSPEX_HEAL=0 run auspex heal run
+    [ "$status" -eq 0 ]
+    [ ! -s "$BATS_TEST_TMPDIR/calls" ]
+    [ ! -e "$(heal_dir)/triggers" ]
+}
+
+@test "KDE: run and kick call no hyprctl, systemctl, notify-send or agent, and exit 0" {
+    one_instance sigA $$
+    export XDG_CURRENT_DESKTOP=KDE
+    run auspex heal kick apply:7
+    [ "$status" -eq 0 ]
+    run auspex heal run
+    [ "$status" -eq 0 ]
+    [ ! -s "$BATS_TEST_TMPDIR/calls" ]
+    [ ! -e "$(heal_dir)/triggers" ]
+    [ "$(grep -c $'\tgate\tnot Hyprland$' "$(heal_dir)/heal.log")" -eq 1 ]
+}
