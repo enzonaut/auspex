@@ -204,7 +204,6 @@ heal_fault_file() {
     printf '%s\n' "$(heal_state_dir)/faults/$1.json"
 }
 
-# heal_fault_get <id> <jq filter>: print the filter result, or nothing.
 heal_fault_get() {
     local f
     f="$(heal_fault_file "$1")"
@@ -212,7 +211,6 @@ heal_fault_get() {
     jq -r "$2 // empty" "$f" 2>/dev/null || true
 }
 
-# heal_fault_set <id> <jq filter> [jq args...]: change the fault json.
 heal_fault_set() {
     local id="$1" filter="$2" f tmp
     shift 2
@@ -223,7 +221,6 @@ heal_fault_set() {
     jq "$@" "$filter" "$f" >"$tmp" && mv "$tmp" "$f"
 }
 
-# heal_fault_seen <id>: set first_seen once and last_seen every time.
 heal_fault_seen() {
     # shellcheck disable=SC2016 # $now is a jq variable
     heal_fault_set "$1" '.first_seen //= $now | .last_seen = $now | .attempts //= []' \
@@ -234,7 +231,6 @@ heal_notify() {
     notify-send --app-name=auspex -u "$1" "$2" 2>/dev/null || printf '%s\n' "$2" >&2
 }
 
-# heal_what_broke <fault line>: "subject: text" on 1 line, at most 80 chars.
 heal_what_broke() {
     local id class subject text
     IFS=$'\t' read -r id class subject text <<<"$1"
@@ -258,13 +254,10 @@ heal_probe_class() {
     esac
 }
 
-# heal_still <id> <class>: return 0 when a new probe of the class finds the id.
 heal_still() {
     heal_probe_class "$2" | cut -f1 | grep -qxF "$1"
 }
 
-# heal_debounce <run> <faults>: wait, probe again and print the faults that
-# are still there. System-step faults skip the wait and the new probe.
 heal_debounce() {
     local run="$1" faults="$2" line id class
     if grep -qvP '^[^\t]+\tsystem-step\t' <<<"$faults"; then
@@ -280,7 +273,6 @@ heal_debounce() {
     done <<<"$faults"
 }
 
-# heal_remedy_do <class> <subject>: run the cheap remedy and print what it did.
 heal_remedy_do() {
     local sig
     case "$1" in
@@ -300,8 +292,6 @@ heal_remedy_do() {
     esac
 }
 
-# heal_remedy <run> <rundir> <fault line>: return 0 when the remedy fixed the
-# fault. A fault gets at most 1 remedy in 24 h.
 heal_remedy() {
     local run="$1" rundir="$2" line="$3" id class subject last did now
     IFS=$'\t' read -r id class subject _ <<<"$line"
@@ -340,8 +330,6 @@ heal_hand_edit() {
     heal_log "$run" "$id" hand-edit notified
 }
 
-# heal_repo_busy: return 0 when the manifest or a path it names has
-# uncommitted changes, or when git cannot tell.
 heal_repo_busy() {
     local out paths=()
     out="$( (auspex_manifest_load >/dev/null 2>&1 && printf '%s\n' "${M_PATHS[@]}") 2>/dev/null)" || return 0
@@ -359,8 +347,6 @@ heal_input_gens() {
     done < <(auspex_gen_list 2>/dev/null | tail -3)
 }
 
-# heal_input_hypr <subject> <text>: 20 lines around the named line of a
-# Hyprland config file.
 heal_input_hypr() {
     local subject="$1" text="$2" file dir n
     [[ "$text" =~ ${subject//./\\.}:([0-9]+) ]] || return 0
@@ -385,14 +371,11 @@ heal_input_context() {
     esac
 }
 
-# heal_md_section <title> <body>: print a Markdown section with a code block.
 heal_md_section() {
     local fence='```'
     printf '## %s\n\n%s\n%s\n%s\n\n' "$1" "$fence" "$2" "$fence"
 }
 
-# heal_write_input <rundir> <fault line> <also seen lines>: write input.md.
-# It holds no environment value.
 heal_write_input() {
     local rundir="$1" line="$2" also="$3" id class subject text
     IFS=$'\t' read -r id class subject text <<<"$line"
@@ -411,7 +394,6 @@ heal_write_input() {
     } >"$rundir/$id/input.md"
 }
 
-# heal_call_agent <run> <rundir> <fault line>: 1 agent call, then record it.
 heal_call_agent() {
     local run="$1" rundir="$2" line="$3" id class outcome rc=0 text
     IFS=$'\t' read -r id class _ <<<"$line"
@@ -435,15 +417,12 @@ heal_call_agent() {
     heal_notify normal "$text"
 }
 
-# heal_in_cooldown <id>: return 0 when the last agent attempt is under 30 min old.
 heal_in_cooldown() {
     local last
     last="$(heal_fault_get "$1" '.attempts | last | .time')"
     [[ -n "$last" ]] && (($(heal_now) - last < 1800))
 }
 
-# heal_agent <run> <rundir> <eligible lines>: call the agent for the first
-# fault that is not in cooldown. The other faults go in input.md as also seen.
 heal_agent() {
     local run="$1" rundir="$2" eligible="$3" line pick="" id
     while IFS= read -r line; do
@@ -465,8 +444,6 @@ heal_agent() {
     heal_call_agent "$run" "$rundir" "$pick"
 }
 
-# heal_handle <run> <rundir> <faults>: debounce, cheap remedies, then at most
-# 1 agent call (docs/specs/self-heal.md sections 7 and 8).
 heal_handle() {
     local run="$1" rundir="$2" faults line class text eligible=""
     faults="$(heal_debounce "$run" "$3")"
