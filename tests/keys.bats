@@ -16,9 +16,6 @@ keys_repo_copy() {
     cp -a "$AUSPEX_REPO/config/hypr" "$AUSPEX_REPO/config/kde" "$AUSPEX_REPO/config/agent-keys.conf" "$AUSPEX/config/"
 }
 
-# Prints each hl.bind line that has no label. A top-level bind needs a label
-# on the line before it, or must be an XF86 bind directly after a covered
-# XF86 bind. A bind in a loop needs a label before its for line.
 unlabeled_binds() {
     local f="$1" line prev="" loop="" media=false
     while IFS= read -r line; do

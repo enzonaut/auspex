@@ -79,10 +79,6 @@ print_hypr() {
     printf 'hl.bind("%s", hl.dsp.exec_cmd("auspex agent --window"))\n' "$key"
 }
 
-# Label rules (spec 8.1): a "-- key: KEYS | TEXT" line comes directly before
-# each top-level hl.bind( line or for line. A labeled for line covers the
-# binds in its loop. An hl.bind("XF86 line directly after a covered
-# hl.bind("XF86 line shares its label, so the media keys need 1 label.
 label_rows() {
     local src="$1" line n=0 label_row="" loop="" media=false
     while IFS= read -r line || [[ -n "$line" ]]; do
