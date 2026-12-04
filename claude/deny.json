@@ -105,7 +105,13 @@
       "Edit(~/.config/herdr-app/mods/avgvr-spaces/main.js)",
       "Write(~/.config/herdr-app/mods/avgvr-spaces/main.js)",
       "Edit(~/.config/herdr-app/mods/avgvr-spaces/mod.json)",
-      "Write(~/.config/herdr-app/mods/avgvr-spaces/mod.json)"
+      "Write(~/.config/herdr-app/mods/avgvr-spaces/mod.json)",
+      "Edit(~/.config/herdr-app/mods/auspex-keys/keys-data.js)",
+      "Write(~/.config/herdr-app/mods/auspex-keys/keys-data.js)",
+      "Edit(~/.config/herdr-app/mods/auspex-keys/main.js)",
+      "Write(~/.config/herdr-app/mods/auspex-keys/main.js)",
+      "Edit(~/.config/herdr-app/mods/auspex-keys/mod.json)",
+      "Write(~/.config/herdr-app/mods/auspex-keys/mod.json)"
     ]
   },
   "theme": "custom:avgvr"
