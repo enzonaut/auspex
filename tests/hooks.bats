@@ -5,7 +5,6 @@ load fixtures/apply/helper
 
 setup() {
     apply_test_setup
-    # The repo hooks include 90-heal-kick. Keep self-heal off here (R15).
     export AUSPEX_HEAL=0
 }
 
