@@ -11,8 +11,6 @@ setup() {
         "$AUSPEX_REPO/themes/avgvr/colors.toml" "$AUSPEX/themes/avgvr/"
     cp -a "$AUSPEX_REPO/templates" "$AUSPEX/"
     make_fake herdr-app '[ "${1:-}" = check ]'
-    # Like the real resvg, the output must not depend on the input folder:
-    # the build writes its SVGs to a new temp folder each run.
     make_fake resvg 'out="${*: -1}"; in="${*: -2:1}"; printf "PNG %s\n" "${in##*/}" >"$out"'
 }
 
