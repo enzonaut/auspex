@@ -99,7 +99,7 @@ unlabeled_binds() {
     keys_repo_copy
     run auspex check keys
     [ "$status" -eq 0 ]
-    awk '{ if ($0 == "-- key: SUPER + L | Lock the screen") print "-- key: SUPER + L | Lock the display"; else print }' \
+    awk '{ if ($0 == "-- key: SUPER + Escape | Lock the screen") print "-- key: SUPER + Escape | Lock the display"; else print }' \
         "$AUSPEX/config/hypr/hyprland.lua" >"$TEST_TMP/hyprland.lua"
     cp "$TEST_TMP/hyprland.lua" "$AUSPEX/config/hypr/hyprland.lua"
     grep -q 'Lock the display' "$AUSPEX/config/hypr/hyprland.lua"
@@ -111,7 +111,7 @@ unlabeled_binds() {
     [ "$status" -eq 0 ]
     run auspex check keys
     [ "$status" -eq 0 ]
-    grep -qF '["SUPER + L", "Lock the display"],' "$AUSPEX/$KEYS_JS"
+    grep -qF '["SUPER + Escape", "Lock the display"],' "$AUSPEX/$KEYS_JS"
 }
 
 @test "keys render --print equals the committed keys-data.js" {
