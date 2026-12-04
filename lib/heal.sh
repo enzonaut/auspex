@@ -190,3 +190,79 @@ heal_on() {
     rm -f "$(heal_state_dir)/off" || return 1
     echo "self-heal is on"
 }
+
+# heal_wait_apply: wait for the apply and undo lock, then release it at
+# once, so an apply that the run starts can take it. It returns 1 when
+# the lock is still held after the wait.
+heal_wait_apply() {
+    local fd rc=0
+    mkdir -p "$AUSPEX_STATE" || return 1
+    exec {fd}>>"$AUSPEX_STATE/lock" || return 1
+    flock -w "${AUSPEX_HEAL_LOCK_WAIT:-60}" -s "$fd" || rc=1
+    exec {fd}>&-
+    return "$rc"
+}
+
+# heal_prune: remove run dirs older than 30 days. A run dir name starts
+# with a digit, so the faults dir and other files stay.
+heal_prune() {
+    local dir="$1" limit
+    limit=$(($(heal_now) - 30 * 86400))
+    find "$dir" -mindepth 1 -maxdepth 1 -type d -name '[0-9]*' \
+        ! -newermt "@$limit" -exec rm -rf {} + 2>/dev/null || true
+}
+
+# heal_drop_own_kicks <triggers file>: remove the kicks that the heal
+# agent makes. Ticket 08 fills it; until then it keeps all lines.
+heal_drop_own_kicks() {
+    :
+}
+
+# heal_pass <run id> <timer 0|1>: move the triggers into the run dir and
+# run the probes. With timer 1, an empty trigger list gets a timer line.
+# With timer 0, an empty list after the drop ends the pass with no probe.
+heal_pass() {
+    local run="$1" timer="$2" dir rundir faults line
+    dir="$(heal_state_dir)"
+    rundir="$dir/$run"
+    mkdir -p "$rundir" || return 1
+    if [[ -e "$dir/triggers" ]]; then
+        mv "$dir/triggers" "$rundir/triggers" || return 1
+    fi
+    touch "$rundir/triggers"
+    heal_drop_own_kicks "$rundir/triggers"
+    if [[ ! -s "$rundir/triggers" ]]; then
+        if [[ "$timer" != 1 ]]; then
+            rm -rf "$rundir"
+            return 0
+        fi
+        printf '%s\ttimer\n' "$(heal_iso)" >"$rundir/triggers"
+    fi
+    faults="$(heal_check)"
+    if [[ -z "$faults" ]]; then
+        heal_log "$run" - probe "no fault"
+        rm -rf "$rundir"
+        return 0
+    fi
+    printf '%s\n' "$faults" >"$rundir/probe-before.txt"
+    while IFS= read -r line; do
+        heal_log "$run" "${line%%$'\t'*}" probe found
+    done <<<"$faults"
+}
+
+# heal_run: 1 heal run (spec section 6). Only 1 run at a time; a 2nd run
+# that finds the heal lock held does nothing.
+heal_run() {
+    local dir lockfd run
+    heal_gate >/dev/null || return 0
+    dir="$(heal_state_dir)"
+    mkdir -p "$dir" || return 0
+    exec {lockfd}>"$dir/lock" || return 0
+    flock -n "$lockfd" || return 0
+    heal_wait_apply || return 0
+    heal_prune "$dir"
+    run="$(date -u -d "@$(heal_now)" +%Y%m%dT%H%M%SZ)"
+    heal_pass "$run" 1 || return 0
+    [[ -s "$dir/triggers" ]] || return 0
+    heal_pass "$run-2" 0 || return 0
+}

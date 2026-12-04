@@ -42,11 +42,19 @@ cmd_on() {
     heal_on
 }
 
+# A run never fails: the timer and the kicks start it.
+cmd_run() {
+    [[ $# -eq 0 ]] || auspex_die "$usage" 2
+    heal_run || true
+    return 0
+}
+
 case "${1:-}" in
     check) shift; cmd_check "$@" ;;
     kick) shift; cmd_kick "$@" ;;
     off) shift; cmd_off "$@" ;;
     on) shift; cmd_on "$@" ;;
-    run | status | log) auspex_die "auspex heal $1: not built yet" 2 ;;
+    run) shift; cmd_run "$@" ;;
+    status | log) auspex_die "auspex heal $1: not built yet" 2 ;;
     *) auspex_die "$usage" 2 ;;
 esac

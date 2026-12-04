@@ -296,3 +296,95 @@ count_calls() {
     run auspex heal kick
     [ "$status" -eq 2 ]
 }
+
+# stub_system_steps_script <body>: a system-steps probe stub that logs its
+# call, then runs <body>. The body can sleep, add a trigger or call apply.
+stub_system_steps_script() {
+    cat >"$AUSPEX/bin/auspex-check-system-steps" <<EOF
+#!/usr/bin/env bash
+printf 'auspex-check-system-steps %s\n' "\$*" >>"\$BATS_TEST_TMPDIR/calls"
+$1
+EOF
+    chmod +x "$AUSPEX/bin/auspex-check-system-steps"
+}
+
+heal_dir() {
+    printf '%s\n' "$AUSPEX_STATE/heal"
+}
+
+run_dir='20270115T080000Z'
+
+@test "run: 3 runs at the same time give 1 probe pass with a fault" {
+    one_instance sigA $$
+    stub_system_steps_script 'sleep 2; echo "FAIL 020-b: bad"; exit 1'
+    auspex heal run >/dev/null 2>&1 &
+    auspex heal run >/dev/null 2>&1 &
+    auspex heal run >/dev/null 2>&1 &
+    wait
+    [ "$(count_calls auspex-check-system-steps)" -eq 1 ]
+    grep -qP "^2027-01-15T08:00:00Z\t$run_dir\tsystem-step:[0-9a-f]{12}\tprobe\tfound$" "$(heal_dir)/heal.log"
+}
+
+@test "run: no fault writes 1 log line, drains the triggers and keeps no run dir" {
+    one_instance sigA $$
+    run auspex heal kick apply:7
+    run auspex heal run
+    [ "$status" -eq 0 ]
+    [ "$(count_calls auspex-check-system-steps)" -eq 1 ]
+    [ "$(wc -l <"$(heal_dir)/heal.log")" -eq 1 ]
+    grep -qxP "2027-01-15T08:00:00Z\t$run_dir\t-\tprobe\tno fault" "$(heal_dir)/heal.log"
+    [ ! -e "$(heal_dir)/$run_dir" ]
+    [ ! -s "$(heal_dir)/triggers" ]
+}
+
+@test "run: a fault keeps the run dir with the triggers and probe-before.txt" {
+    one_instance sigA $$
+    stub_system_steps 1 'FAIL 020-b: bad'
+    run auspex heal kick apply:7
+    run auspex heal run
+    [ "$status" -eq 0 ]
+    grep -qxP '2027-01-15T08:00:00Z\tapply:7' "$(heal_dir)/$run_dir/triggers"
+    grep -qP '^system-step:[0-9a-f]{12}\tsystem-step\t020-b\tbad$' "$(heal_dir)/$run_dir/probe-before.txt"
+}
+
+@test "run: with no trigger line, the run writes a timer trigger" {
+    one_instance sigA $$
+    stub_system_steps 1 'FAIL 020-b: bad'
+    run auspex heal run
+    [ "$status" -eq 0 ]
+    grep -qxP '2027-01-15T08:00:00Z\ttimer' "$(heal_dir)/$run_dir/triggers"
+}
+
+@test "run: a trigger that comes during the run gives 1 more pass, not more" {
+    one_instance sigA $$
+    # shellcheck disable=SC2016 # the stub expands $AUSPEX_STATE
+    stub_system_steps_script 'printf "x\tapply:9\n" >>"$AUSPEX_STATE/heal/triggers"; echo "FAIL 020-b: bad"; exit 1'
+    run auspex heal run
+    [ "$status" -eq 0 ]
+    [ "$(count_calls auspex-check-system-steps)" -eq 2 ]
+    grep -qxP 'x\tapply:9' "$(heal_dir)/$run_dir-2/triggers"
+    [ "$(grep -cP "\t$run_dir-2\t" "$(heal_dir)/heal.log")" -eq 1 ]
+}
+
+@test "run: while an apply holds the apply lock past the wait, no probe runs" {
+    one_instance sigA $$
+    mkdir -p "$AUSPEX_STATE"
+    flock "$AUSPEX_STATE/lock" sleep 3 &
+    sleep 0.3
+    AUSPEX_HEAL_LOCK_WAIT=1 run auspex heal run
+    [ "$status" -eq 0 ]
+    [ "$(count_calls auspex-check-system-steps)" -eq 0 ]
+    wait
+}
+
+@test "run: removes run dirs older than 30 days and keeps newer ones" {
+    one_instance sigA $$
+    mkdir -p "$(heal_dir)/20261201T000000Z" "$(heal_dir)/20270110T000000Z" "$(heal_dir)/faults"
+    touch -d @$((1800000000 - 31 * 86400)) "$(heal_dir)/20261201T000000Z" "$(heal_dir)/faults"
+    touch -d @$((1800000000 - 5 * 86400)) "$(heal_dir)/20270110T000000Z"
+    run auspex heal run
+    [ "$status" -eq 0 ]
+    [ ! -e "$(heal_dir)/20261201T000000Z" ]
+    [ -d "$(heal_dir)/20270110T000000Z" ]
+    [ -d "$(heal_dir)/faults" ]
+}
