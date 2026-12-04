@@ -33,6 +33,10 @@ function row(t, [key, text]) {
     .child(div().text_color(t.foreground).child(text));
 }
 
+function section(t, title, rows) {
+  return [heading(t, title), ...rows.map(row.bind(null, t))];
+}
+
 export default class AuspexKeys extends View {
   render() {
     const t = theme();
@@ -42,9 +46,6 @@ export default class AuspexKeys extends View {
       .min_h(0)
       .bg(t.chrome)
       .overflow_y_scroll()
-      .child(heading(t, "HERDR"))
-      .children(HERDR_KEYS.map(row.bind(null, t)))
-      .child(heading(t, "DESKTOP"))
-      .children(KEYS.map(row.bind(null, t)));
+      .children([...section(t, "HERDR", HERDR_KEYS), ...section(t, "DESKTOP", KEYS)]);
   }
 }
