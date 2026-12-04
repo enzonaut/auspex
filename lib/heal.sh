@@ -194,7 +194,6 @@ heal_wait_apply() {
     return "$rc"
 }
 
-# heal_run_time <dir name>: the epoch time in a run dir name (YYYYMMDDTHHMMSSZ[-N]).
 heal_run_time() {
     local re='^([0-9]{4})([0-9]{2})([0-9]{2})T([0-9]{2})([0-9]{2})([0-9]{2})Z(-[0-9]+)?$'
     [[ "$1" =~ $re ]] || return 1
@@ -780,7 +779,6 @@ heal_status() {
     return 0
 }
 
-# heal_show_log [<n>]: print report.md of the newest run, or of the run <n> back.
 heal_show_log() {
     local n="${1:-0}" path runs=()
     for path in "$(heal_state_dir)"/*/report.md; do
