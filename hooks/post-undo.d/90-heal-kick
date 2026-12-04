@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Ask self-heal to check the desktop after this undo. Never fail the undo.
+set -uo pipefail
+repo="${AUSPEX:-$(dirname "$(readlink -f "$0")")/../..}"
+"$repo/bin/auspex" heal kick undo:"$1" || true
+exit 0
