@@ -200,6 +200,291 @@ heal_drop_own_kicks() {
     :
 }
 
+heal_fault_file() {
+    printf '%s\n' "$(heal_state_dir)/faults/$1.json"
+}
+
+# heal_fault_get <id> <jq filter>: print the filter result, or nothing.
+heal_fault_get() {
+    local f
+    f="$(heal_fault_file "$1")"
+    [[ -f "$f" ]] || return 0
+    jq -r "$2 // empty" "$f" 2>/dev/null || true
+}
+
+# heal_fault_set <id> <jq filter> [jq args...]: change the fault json.
+heal_fault_set() {
+    local id="$1" filter="$2" f tmp
+    shift 2
+    f="$(heal_fault_file "$id")"
+    mkdir -p "${f%/*}" || return 1
+    [[ -f "$f" ]] || printf '{"attempts":[]}\n' >"$f"
+    tmp="$f.tmp"
+    jq "$@" "$filter" "$f" >"$tmp" && mv "$tmp" "$f"
+}
+
+# heal_fault_seen <id>: set first_seen once and last_seen every time.
+heal_fault_seen() {
+    # shellcheck disable=SC2016 # $now is a jq variable
+    heal_fault_set "$1" '.first_seen //= $now | .last_seen = $now | .attempts //= []' \
+        --argjson now "$(heal_now)"
+}
+
+heal_notify() {
+    notify-send --app-name=auspex -u "$1" "$2" 2>/dev/null || printf '%s\n' "$2" >&2
+}
+
+# heal_what_broke <fault line>: "subject: text" on 1 line, at most 80 chars.
+heal_what_broke() {
+    local id class subject text
+    IFS=$'\t' read -r id class subject text <<<"$1"
+    text="$(heal_one_line "$subject: $text")"
+    printf '%s\n' "${text:0:80}"
+}
+
+heal_report() {
+    local rundir="$1" file
+    file="$rundir/report.md"
+    [[ -f "$file" ]] || printf '# auspex heal run %s\n\n' "${rundir##*/}" >"$file"
+    printf -- '- %s\n' "$2" >>"$file"
+}
+
+heal_probe_class() {
+    case "$1" in
+        hypr-config) probe_hypr_config ;;
+        unit-failed) probe_unit_failed ;;
+        apply-drift) probe_apply_drift ;;
+        system-step) probe_system_step ;;
+    esac
+}
+
+# heal_still <id> <class>: return 0 when a new probe of the class finds the id.
+heal_still() {
+    heal_probe_class "$2" | cut -f1 | grep -qxF "$1"
+}
+
+# heal_debounce <run> <faults>: wait, probe again and print the faults that
+# are still there. System-step faults skip the wait and the new probe.
+heal_debounce() {
+    local run="$1" faults="$2" line id class
+    if grep -qvP '^[^\t]+\tsystem-step\t' <<<"$faults"; then
+        sleep "${AUSPEX_HEAL_DEBOUNCE:-10}"
+    fi
+    while IFS= read -r line; do
+        IFS=$'\t' read -r id class _ <<<"$line"
+        if [[ "$class" == system-step ]] || heal_still "$id" "$class"; then
+            printf '%s\n' "$line"
+        else
+            heal_log "$run" "$id" debounce transient
+        fi
+    done <<<"$faults"
+}
+
+# heal_remedy_do <class> <subject>: run the cheap remedy and print what it did.
+heal_remedy_do() {
+    local sig
+    case "$1" in
+        hypr-config)
+            sig="$(heal_hypr_instance)" || return 1
+            hyprctl -i "$sig" reload >/dev/null 2>&1 || return 1
+            sleep "${AUSPEX_HEAL_REMEDY_WAIT:-2}"
+            echo "Reloaded Hyprland"
+            ;;
+        unit-failed)
+            systemctl --user reset-failed "$2" >/dev/null 2>&1 || true
+            systemctl --user restart "$2" >/dev/null 2>&1 || return 1
+            sleep "${AUSPEX_HEAL_REMEDY_WAIT:-5}"
+            echo "Restarted $2"
+            ;;
+        *) return 1 ;;
+    esac
+}
+
+# heal_remedy <run> <rundir> <fault line>: return 0 when the remedy fixed the
+# fault. A fault gets at most 1 remedy in 24 h.
+heal_remedy() {
+    local run="$1" rundir="$2" line="$3" id class subject last did now
+    IFS=$'\t' read -r id class subject _ <<<"$line"
+    now="$(heal_now)"
+    last="$(heal_fault_get "$id" .last_remedy)"
+    if [[ -n "$last" ]] && ((now - last < 86400)); then
+        heal_log "$run" "$id" remedy "skipped: 1 a day"
+        return 1
+    fi
+    # shellcheck disable=SC2016 # $now is a jq variable
+    heal_fault_set "$id" '.last_remedy = $now' --argjson now "$now"
+    if ! did="$(heal_remedy_do "$class" "$subject")"; then
+        heal_log "$run" "$id" remedy failed
+        return 1
+    fi
+    mkdir -p "$rundir/$id"
+    heal_probe_class "$class" >"$rundir/$id/probe-after.txt"
+    if grep -q "^$id"$'\t' "$rundir/$id/probe-after.txt"; then
+        heal_log "$run" "$id" remedy "not fixed"
+        return 1
+    fi
+    heal_log "$run" "$id" remedy fixed
+    heal_report "$rundir" "$id: $(heal_what_broke "$line"). $did."
+    heal_notify low "auspex fixed: $(heal_what_broke "$line"). $did."
+}
+
+heal_hand_edit() {
+    local run="$1" line="$2" id subject
+    IFS=$'\t' read -r id _ subject _ <<<"$line"
+    if [[ "$(heal_fault_get "$id" .state)" == hand-edit ]]; then
+        heal_log "$run" "$id" hand-edit known
+        return 0
+    fi
+    heal_notify normal "auspex: $subject differs from the last apply (hand edit?). Not changed. Report: auspex heal log"
+    heal_fault_set "$id" '.state = "hand-edit"'
+    heal_log "$run" "$id" hand-edit notified
+}
+
+# heal_repo_busy: return 0 when the manifest or a path it names has
+# uncommitted changes, or when git cannot tell.
+heal_repo_busy() {
+    local out paths=()
+    out="$( (auspex_manifest_load >/dev/null 2>&1 && printf '%s\n' "${M_PATHS[@]}") 2>/dev/null)" || return 0
+    [[ -n "$out" ]] && mapfile -t paths <<<"$out"
+    out="$(git -C "$AUSPEX" status --porcelain -- manifest/user.tsv "${paths[@]}" 2>&1)" || return 0
+    [[ -n "$out" ]]
+}
+
+heal_input_gens() {
+    local n
+    while IFS= read -r n; do
+        [[ -n "$n" ]] || continue
+        jq -c '{number, kind, actor, reason, targets: [.targets[]?.path]}' \
+            "$(auspex_gen_dir "$n")/meta.json" 2>/dev/null || true
+    done < <(auspex_gen_list 2>/dev/null | tail -3)
+}
+
+# heal_input_hypr <subject> <text>: 20 lines around the named line of a
+# Hyprland config file.
+heal_input_hypr() {
+    local subject="$1" text="$2" file dir n
+    [[ "$text" =~ ${subject//./\\.}:([0-9]+) ]] || return 0
+    n="${BASH_REMATCH[1]}"
+    for dir in "$HOME/.config/hypr" "$AUSPEX/config/hypr"; do
+        file="$dir/$subject"
+        [[ -f "$file" ]] || continue
+        printf '%s, lines %s to %s:\n' "$file" "$((n > 10 ? n - 10 : 1))" "$((n + 10))"
+        awk -v n="$n" 'NR >= n - 10 && NR <= n + 10 { printf "%d: %s\n", NR, $0 }' "$file"
+        return 0
+    done
+}
+
+heal_input_context() {
+    local class="$1" subject="$2" text="$3"
+    case "$class" in
+        hypr-config) heal_input_hypr "$subject" "$text" ;;
+        unit-failed)
+            systemctl --user status "$subject" --no-pager 2>&1 | head -40 || true
+            journalctl --user -u "$subject" -n 20 --no-pager 2>&1 || true
+            ;;
+    esac
+}
+
+# heal_md_section <title> <body>: print a Markdown section with a code block.
+heal_md_section() {
+    local fence='```'
+    printf '## %s\n\n%s\n%s\n%s\n\n' "$1" "$fence" "$2" "$fence"
+}
+
+# heal_write_input <rundir> <fault line> <also seen lines>: write input.md.
+# It holds no environment value.
+heal_write_input() {
+    local rundir="$1" line="$2" also="$3" id class subject text
+    IFS=$'\t' read -r id class subject text <<<"$line"
+    mkdir -p "$rundir/$id" || return 1
+    {
+        printf '# auspex heal fault %s\n\n' "$id"
+        printf -- '- class: %s\n- subject: %s\n- id: %s\n\n' "$class" "$subject" "$id"
+        heal_md_section "Probe line" "$line"
+        heal_md_section Triggers "$(cat "$rundir/triggers" 2>/dev/null)"
+        heal_md_section "Last 3 generations" "$(heal_input_gens)"
+        heal_md_section "git status --short" "$(git -C "$AUSPEX" status --short 2>&1)"
+        heal_md_section "git log --oneline -5" "$(git -C "$AUSPEX" log --oneline -5 2>&1)"
+        heal_md_section Context "$(heal_input_context "$class" "$subject" "$text")"
+        heal_md_section "Earlier attempts" "$(heal_fault_get "$id" '.attempts[]? | tojson')"
+        [[ -z "$also" ]] || heal_md_section "Also seen" "$also"
+    } >"$rundir/$id/input.md"
+}
+
+# heal_call_agent <run> <rundir> <fault line>: 1 agent call, then record it.
+heal_call_agent() {
+    local run="$1" rundir="$2" line="$3" id class outcome rc=0 text
+    IFS=$'\t' read -r id class _ <<<"$line"
+    AUSPEX_HEAL_RUN="$run" timeout 15m "$AUSPEX/bin/auspex-agent" --heal \
+        --prompt-file "$rundir/$id/input.md" --report "$rundir/$id/agent.md" \
+        >"$rundir/$id/agent.out" 2>&1 || rc=$?
+    if ((rc != 0)); then
+        outcome="failed (exit $rc)"
+    elif heal_still "$id" "$class"; then
+        outcome="not fixed"
+    else
+        outcome=fixed
+    fi
+    # shellcheck disable=SC2016 # $now, $run and $outcome are jq variables
+    heal_fault_set "$id" '.attempts += [{time: $now, run: $run, outcome: $outcome}]' \
+        --argjson now "$(heal_now)" --arg run "$run" --arg outcome "$outcome"
+    heal_log "$run" "$id" agent "$outcome"
+    heal_report "$rundir" "$id: $(heal_what_broke "$line"). Agent: $outcome. Report: $rundir/$id/agent.md"
+    text="auspex tried: $(heal_what_broke "$line"). Not fixed. Report: auspex heal log"
+    [[ "$outcome" == fixed ]] && text="auspex fixed: $(heal_what_broke "$line"). Report: auspex heal log"
+    heal_notify normal "$text"
+}
+
+# heal_in_cooldown <id>: return 0 when the last agent attempt is under 30 min old.
+heal_in_cooldown() {
+    local last
+    last="$(heal_fault_get "$1" '.attempts | last | .time')"
+    [[ -n "$last" ]] && (($(heal_now) - last < 1800))
+}
+
+# heal_agent <run> <rundir> <eligible lines>: call the agent for the first
+# fault that is not in cooldown. The other faults go in input.md as also seen.
+heal_agent() {
+    local run="$1" rundir="$2" eligible="$3" line pick="" id
+    while IFS= read -r line; do
+        id="${line%%$'\t'*}"
+        if heal_in_cooldown "$id"; then
+            heal_log "$run" "$id" agent cooldown
+        elif [[ -z "$pick" ]]; then
+            pick="$line"
+        fi
+    done <<<"$eligible"
+    [[ -n "$pick" ]] || return 0
+    id="${pick%%$'\t'*}"
+    if heal_repo_busy; then
+        heal_log "$run" "$id" agent "repo busy"
+        heal_notify normal "auspex found: $(heal_what_broke "$pick"). Not fixed: the repo has uncommitted changes. Commit them, then auspex heal run"
+        return 0
+    fi
+    heal_write_input "$rundir" "$pick" "$(grep -vxF "$pick" <<<"$eligible")" || return 0
+    heal_call_agent "$run" "$rundir" "$pick"
+}
+
+# heal_handle <run> <rundir> <faults>: debounce, cheap remedies, then at most
+# 1 agent call (docs/specs/self-heal.md sections 7 and 8).
+heal_handle() {
+    local run="$1" rundir="$2" faults line class text eligible=""
+    faults="$(heal_debounce "$run" "$3")"
+    while IFS= read -r line; do
+        [[ -n "$line" ]] || continue
+        IFS=$'\t' read -r _ class _ text <<<"$line"
+        heal_fault_seen "${line%%$'\t'*}"
+        case "$class:$text" in
+            system-step:*) continue ;;
+            apply-drift:hand-edit) heal_hand_edit "$run" "$line" ;;
+            apply-drift:*) eligible+="$line"$'\n' ;;
+            *) heal_remedy "$run" "$rundir" "$line" || eligible+="$line"$'\n' ;;
+        esac
+    done <<<"$faults"
+    [[ -n "$eligible" ]] && heal_agent "$run" "$rundir" "${eligible%$'\n'}"
+    return 0
+}
+
 heal_pass() {
     local run="$1" timer="$2" dir rundir faults line
     dir="$(heal_state_dir)"
@@ -227,6 +512,7 @@ heal_pass() {
     while IFS= read -r line; do
         heal_log "$run" "${line%%$'\t'*}" probe found
     done <<<"$faults"
+    heal_handle "$run" "$rundir" "$faults"
 }
 
 heal_run() {

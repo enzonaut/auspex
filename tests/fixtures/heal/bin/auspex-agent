@@ -1,8 +1,25 @@
 #!/usr/bin/env bash
+stub="$BATS_TEST_TMPDIR/stub"
 printf 'auspex-agent %s\n' "$*" >>"$BATS_TEST_TMPDIR/calls"
-if [[ -f "$BATS_TEST_TMPDIR/stub/agent-output" ]]; then
-    cat "$BATS_TEST_TMPDIR/stub/agent-output"
+printf 'env: AUSPEX_HEAL_RUN=%s\n' "${AUSPEX_HEAL_RUN:-}" >>"$BATS_TEST_TMPDIR/agent-env"
+report=""
+prompt_file=""
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --report) report="${2:-}" && shift 2 ;;
+        --prompt-file) prompt_file="${2:-}" && shift 2 ;;
+        *) shift ;;
+    esac
+done
+[[ -n "$prompt_file" && -f "$prompt_file" ]] && cp "$prompt_file" "$BATS_TEST_TMPDIR/agent-input.md"
+out="stub agent: done"
+[[ -f "$stub/agent-output" ]] && out="$(cat "$stub/agent-output")"
+if [[ -n "$report" ]]; then
+    mkdir -p "$(dirname "$report")"
+    printf '%s\n' "$out" >"$report"
+    printf 'report: %s\n' "$report"
 else
-    echo "stub agent: done"
+    printf '%s\n' "$out"
 fi
+[[ -f "$stub/agent-clears" ]] && rm -f "$stub/configerrors.json" "$stub/is-failed/"*
 exit 0

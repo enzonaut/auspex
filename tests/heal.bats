@@ -10,7 +10,9 @@ setup() {
     export XDG_CURRENT_DESKTOP=Hyprland
     export AUSPEX_HEAL_DEBOUNCE=0
     export AUSPEX_HEAL_NOW=1800000000
+    export AUSPEX_HEAL_REMEDY_WAIT=0
     export PATH="$AUSPEX_REPO/tests/fixtures/heal/bin:$PATH"
+    cp "$AUSPEX_REPO/tests/fixtures/heal/bin/auspex-agent" "$AUSPEX/bin/auspex-agent"
     STUB="$BATS_TEST_TMPDIR/stub"
     mkdir -p "$STUB/is-failed"
     : >"$BATS_TEST_TMPDIR/calls"
@@ -448,4 +450,202 @@ echo "$?" >"$BATS_TEST_TMPDIR/apply.rc"'
     [ -e "$BATS_TEST_TMPDIR/apply.rc" ]
     refute_grep "another apply or undo holds" "$BATS_TEST_TMPDIR/apply.out"
     [ "$(cat "$BATS_TEST_TMPDIR/apply.rc")" -eq 0 ]
+}
+
+git_repo() {
+    mkdir -p "$AUSPEX/manifest"
+    printf '# test manifest\n' >"$AUSPEX/manifest/user.tsv"
+    git -C "$AUSPEX" init -q -b main
+    git -C "$AUSPEX" add -A
+    git -C "$AUSPEX" -c user.name=auspex-test -c user.email=test@example.invalid \
+        commit -q -m fixture
+}
+
+hypr_error='equator.lua:1: cannot open sigils.lua'
+
+hypr_fault() {
+    one_instance sigA $$
+    configerrors "[\"$hypr_error\"]"
+}
+
+log_count() {
+    grep -cP "$1" "$(heal_dir)/heal.log" || true
+}
+
+@test "R7 debounce: an error that clears by itself gives no reload, no agent, 1 transient line" {
+    hypr_fault
+    printf '[""]\n' >"$STUB/configerrors.next"
+    git_repo
+    run auspex heal run
+    [ "$status" -eq 0 ]
+    [ "$(count_calls 'hyprctl -i sigA reload')" -eq 0 ]
+    [ "$(count_calls auspex-agent)" -eq 0 ]
+    [ "$(count_calls notify-send)" -eq 0 ]
+    [ "$(log_count '\thypr-config:[0-9a-f]{12}\tdebounce\ttransient$')" -eq 1 ]
+}
+
+@test "R7 remedy: an error that clears after the reload gives 1 reload, no agent, 1 low notification" {
+    hypr_fault
+    printf '[""]\n' >"$STUB/configerrors-after-reload.json"
+    git_repo
+    run auspex heal run
+    [ "$status" -eq 0 ]
+    [ "$(count_calls 'hyprctl -i sigA reload')" -eq 1 ]
+    [ "$(count_calls auspex-agent)" -eq 0 ]
+    [ "$(count_calls notify-send)" -eq 1 ]
+    grep -qxF "notify-send --app-name=auspex -u low auspex fixed: equator.lua: $hypr_error. Reloaded Hyprland." \
+        "$BATS_TEST_TMPDIR/calls"
+    [ "$(log_count '\tremedy\tfixed$')" -eq 1 ]
+    grep -q 'Reloaded Hyprland' "$(heal_dir)/$run_dir/report.md"
+    id="$(cut -f1 "$(heal_dir)/$run_dir/probe-before.txt")"
+    [ -f "$(heal_dir)/$run_dir/$id/probe-after.txt" ]
+    jq -e '.last_remedy == 1800000000' "$(heal_dir)/faults/$id.json"
+}
+
+@test "R7 agent: an error that never clears gives 1 reload and 1 agent call" {
+    hypr_fault
+    git_repo
+    run auspex heal run
+    [ "$status" -eq 0 ]
+    [ "$(count_calls 'hyprctl -i sigA reload')" -eq 1 ]
+    [ "$(count_calls auspex-agent)" -eq 1 ]
+    id="$(cut -f1 "$(heal_dir)/$run_dir/probe-before.txt")"
+    grep -qxF "auspex-agent --heal --prompt-file $(heal_dir)/$run_dir/$id/input.md --report $(heal_dir)/$run_dir/$id/agent.md" \
+        "$BATS_TEST_TMPDIR/calls"
+    grep -qxF "env: AUSPEX_HEAL_RUN=$run_dir" "$BATS_TEST_TMPDIR/agent-env"
+    jq -e --arg run "$run_dir" '.attempts | length == 1 and .[0].run == $run and .[0].time == 1800000000' \
+        "$(heal_dir)/faults/$id.json"
+    [ "$(count_calls notify-send)" -eq 1 ]
+    grep -q "$id" "$(heal_dir)/$run_dir/report.md"
+}
+
+@test "R7 remedy: a failed unit that the restart clears gives no agent and 1 low notification" {
+    one_instance sigA $$
+    echo failed >"$STUB/is-failed/herdr-desktop.service"
+    touch "$STUB/restart-clears"
+    git_repo
+    run auspex heal run
+    [ "$status" -eq 0 ]
+    [ "$(count_calls 'systemctl --user reset-failed herdr-desktop.service')" -eq 1 ]
+    [ "$(count_calls 'systemctl --user restart herdr-desktop.service')" -eq 1 ]
+    [ "$(count_calls auspex-agent)" -eq 0 ]
+    grep -qxF 'notify-send --app-name=auspex -u low auspex fixed: herdr-desktop.service: failed. Restarted herdr-desktop.service.' \
+        "$BATS_TEST_TMPDIR/calls"
+}
+
+@test "remedy limit: 2 runs 1 h apart give 1 reload" {
+    hypr_fault
+    run auspex heal run
+    AUSPEX_HEAL_NOW=$((1800000000 + 3600)) run auspex heal run
+    [ "$status" -eq 0 ]
+    [ "$(count_calls 'hyprctl -i sigA reload')" -eq 1 ]
+}
+
+@test "remedy limit: 2 runs 25 h apart give 2 reloads" {
+    hypr_fault
+    run auspex heal run
+    AUSPEX_HEAL_NOW=$((1800000000 + 25 * 3600)) run auspex heal run
+    [ "$status" -eq 0 ]
+    [ "$(count_calls 'hyprctl -i sigA reload')" -eq 2 ]
+}
+
+@test "input.md: has the fault id, the triggers and the git log, and no env value" {
+    hypr_fault
+    git_repo
+    run auspex heal kick apply:7
+    SECRET_TEST=xyz run auspex heal run
+    [ "$status" -eq 0 ]
+    id="$(cut -f1 "$(heal_dir)/$run_dir/probe-before.txt")"
+    input="$BATS_TEST_TMPDIR/agent-input.md"
+    grep -qF "$id" "$input"
+    grep -qF 'apply:7' "$input"
+    grep -qF "$hypr_error" "$input"
+    grep -qE '^[0-9a-f]{7,} fixture$' "$input"
+    refute_grep xyz "$input"
+    cmp -s "$input" "$(heal_dir)/$run_dir/$id/input.md"
+}
+
+@test "repo busy: a dirty manifest gives no agent call and 1 repo busy notification" {
+    hypr_fault
+    git_repo
+    echo '# changed' >>"$AUSPEX/manifest/user.tsv"
+    run auspex heal run
+    [ "$status" -eq 0 ]
+    [ "$(count_calls auspex-agent)" -eq 0 ]
+    [ "$(count_calls notify-send)" -eq 1 ]
+    grep -qxF "notify-send --app-name=auspex -u normal auspex found: equator.lua: $hypr_error. Not fixed: the repo has uncommitted changes. Commit them, then auspex heal run" \
+        "$BATS_TEST_TMPDIR/calls"
+    [ "$(log_count '\tagent\trepo busy$')" -eq 1 ]
+    id="$(cut -f1 "$(heal_dir)/$run_dir/probe-before.txt")"
+    jq -e '.attempts | length == 0' "$(heal_dir)/faults/$id.json"
+}
+
+@test "hand-edit: 2 runs give no agent and 1 notification" {
+    one_instance sigA $$
+    seed_target .config/demo/a.conf one copy
+    printf 'two\n' >"$HOME/.config/demo/a.conf"
+    git_repo
+    run auspex heal run
+    AUSPEX_HEAL_NOW=$((1800000000 + 3600)) run auspex heal run
+    [ "$status" -eq 0 ]
+    [ "$(count_calls auspex-agent)" -eq 0 ]
+    [ "$(count_calls notify-send)" -eq 1 ]
+    grep -qxF 'notify-send --app-name=auspex -u normal auspex: ~/.config/demo/a.conf differs from the last apply (hand edit?). Not changed. Report: auspex heal log' \
+        "$BATS_TEST_TMPDIR/calls"
+    jq -e '.state == "hand-edit"' "$(heal_dir)"/faults/apply-drift:*.json
+}
+
+@test "missing: a missing target gives 1 agent call" {
+    one_instance sigA $$
+    seed_target .config/demo/a.conf one copy
+    rm "$HOME/.config/demo/a.conf"
+    git_repo
+    run auspex heal run
+    [ "$status" -eq 0 ]
+    [ "$(count_calls auspex-agent)" -eq 1 ]
+}
+
+@test "cooldown: 3 runs 10 min apart give 1 agent call" {
+    hypr_fault
+    git_repo
+    run auspex heal run
+    AUSPEX_HEAL_NOW=$((1800000000 + 600)) run auspex heal run
+    AUSPEX_HEAL_NOW=$((1800000000 + 1200)) run auspex heal run
+    [ "$status" -eq 0 ]
+    [ "$(count_calls auspex-agent)" -eq 1 ]
+}
+
+@test "1 agent per run: 2 faults give 1 agent call, and the other is also seen" {
+    hypr_fault
+    echo failed >"$STUB/is-failed/herdr-desktop.service"
+    git_repo
+    run auspex heal run
+    [ "$status" -eq 0 ]
+    [ "$(count_calls auspex-agent)" -eq 1 ]
+    grep -qF 'Also seen' "$BATS_TEST_TMPDIR/agent-input.md"
+    grep -qF 'herdr-desktop.service' "$BATS_TEST_TMPDIR/agent-input.md"
+}
+
+@test "R2: 4 trigger lines of different kinds for 1 fault give 1 agent call and 1 report" {
+    hypr_fault
+    git_repo
+    run auspex heal kick apply:7
+    run auspex heal kick undo:6
+    run auspex heal kick theme:avgvr
+    run auspex heal kick unit-failed:herdr-desktop.service
+    run auspex heal run
+    [ "$status" -eq 0 ]
+    [ "$(count_calls auspex-agent)" -eq 1 ]
+    [ "$(find "$(heal_dir)" -name report.md | wc -l)" -eq 1 ]
+}
+
+@test "system-step: a system-step fault gets no remedy, no agent and no notification" {
+    one_instance sigA $$
+    stub_system_steps 1 'FAIL 020-b: bad'
+    git_repo
+    run auspex heal run
+    [ "$status" -eq 0 ]
+    [ "$(count_calls auspex-agent)" -eq 0 ]
+    [ "$(count_calls notify-send)" -eq 0 ]
+    [ "$(count_calls hyprctl\ -i\ sigA\ reload)" -eq 0 ]
 }

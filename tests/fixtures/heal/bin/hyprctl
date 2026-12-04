@@ -24,6 +24,12 @@ fi
 case "${args[0]:-}" in
     configerrors)
         if [[ -f "$stub/configerrors.json" ]]; then cat "$stub/configerrors.json"; else echo '[""]'; fi
+        if [[ -f "$stub/configerrors.next" ]]; then mv "$stub/configerrors.next" "$stub/configerrors.json"; fi
+        ;;
+    reload)
+        if [[ -f "$stub/configerrors-after-reload.json" ]]; then
+            mv "$stub/configerrors-after-reload.json" "$stub/configerrors.json"
+        fi
         ;;
     *) exit 1 ;;
 esac
