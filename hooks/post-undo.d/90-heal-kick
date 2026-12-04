@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+set -uo pipefail
+repo="${AUSPEX:-$(dirname "$(readlink -f "$0")")/../..}"
+"$repo/bin/auspex" heal kick undo:"$1" || true
+exit 0

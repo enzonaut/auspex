@@ -6,3 +6,6 @@ systemctl --user daemon-reload
 if [[ -e "$HOME/.config/systemd/user/auspex-update-check.timer" ]]; then
     systemctl --user enable --now auspex-update-check.timer
 fi
+if [[ -e "$HOME/.config/systemd/user/auspex-heal.timer" ]]; then
+    systemctl --user enable --now auspex-heal.timer
+fi

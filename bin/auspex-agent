@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# auspex:summary=Start Claude Code as the auspex agent in this terminal, in the herdr app, or headless
-# auspex:args=[--here | --window | --headless] [--prompt <text>] [--cwd <dir>] [--report <file>] [--dry-run]
+# auspex:summary=Start Claude Code as the auspex agent in this terminal, in the herdr app, headless, or headless in heal mode
+# auspex:args=[--here | --window | --headless | --heal --prompt-file <file>] [--prompt <text>] [--cwd <dir>] [--report <file>] [--dry-run]
 # auspex:level=3
 # auspex:requires-sudo=false
 set -euo pipefail
@@ -10,17 +10,20 @@ source "${AUSPEX:-$(dirname "$(readlink -f "$0")")/..}/lib/common.sh"
 usage() {
     printf 'usage: auspex agent [--here | --window] [--prompt <text>] [--cwd <dir>] [--dry-run]\n'
     printf '       auspex agent --headless --prompt <text> [--cwd <dir>] [--report <file>] [--dry-run]\n'
+    printf '       auspex agent --heal --prompt-file <file> --report <file> [--dry-run]\n'
 }
 
 mode=""
 prompt=""
 has_prompt=0
+prompt_file=""
 cwd="$HOME/repos/auspex"
+has_cwd=0
 report=""
 dry=0
 
 set_mode() {
-    [[ -z "$mode" || "$mode" == "$1" ]] || auspex_die "use only 1 of --here, --window and --headless"
+    [[ -z "$mode" || "$mode" == "$1" ]] || auspex_die "use only 1 of --here, --window, --headless and --heal"
     mode="$1"
 }
 
@@ -29,6 +32,12 @@ while [[ $# -gt 0 ]]; do
         --here) set_mode here ;;
         --window) set_mode window ;;
         --headless) set_mode headless ;;
+        --heal) set_mode heal ;;
+        --prompt-file)
+            [[ $# -ge 2 && -n "$2" ]] || auspex_die "--prompt-file needs a file"
+            prompt_file="$2"
+            shift
+            ;;
         --prompt)
             [[ $# -ge 2 ]] || auspex_die "--prompt needs a text"
             prompt="$2"
@@ -38,6 +47,7 @@ while [[ $# -gt 0 ]]; do
         --cwd)
             [[ $# -ge 2 && -n "$2" ]] || auspex_die "--cwd needs a folder"
             cwd="$2"
+            has_cwd=1
             shift
             ;;
         --report)
@@ -64,9 +74,20 @@ fi
 if [[ "$mode" == headless ]]; then
     [[ "$has_prompt" -eq 1 && -n "$prompt" ]] || auspex_die "--headless needs --prompt <text>"
     [[ -n "$report" ]] || report="$AUSPEX_STATE/reports/agent-$(date +%Y%m%dT%H%M%S).md"
+elif [[ "$mode" == heal ]]; then
+    [[ -n "$prompt_file" ]] || auspex_die "--heal needs --prompt-file <file>"
+    [[ -n "$report" ]] || auspex_die "--heal needs --report <file>"
+    [[ "$has_prompt" -eq 0 ]] || auspex_die "--prompt does not work with --heal; use --prompt-file"
+    [[ "$has_cwd" -eq 0 ]] || auspex_die "--cwd does not work with --heal"
+    [[ -f "$prompt_file" && -r "$prompt_file" ]] || auspex_die "cannot read $prompt_file"
+    [[ -r "$AUSPEX/agent/heal-prompt.md" ]] || auspex_die "cannot read $AUSPEX/agent/heal-prompt.md"
+    prompt="$(cat -- "$AUSPEX/agent/heal-prompt.md")"$'\n\n'"$(cat -- "$prompt_file")"
+    [[ -n "${AUSPEX_HEAL_RUN:-}" ]] || AUSPEX_HEAL_RUN="heal-$(date +%Y%m%dT%H%M%S)-$$"
+    export AUSPEX_HEAL_RUN
 else
-    [[ -z "$report" ]] || auspex_die "--report works only with --headless"
+    [[ -z "$report" ]] || auspex_die "--report works only with --headless and --heal"
 fi
+[[ -z "$prompt_file" || "$mode" == heal ]] || auspex_die "--prompt-file works only with --heal"
 
 # A hotkey starts this command from the desktop session. Its PATH can lack
 # ~/.local/bin, where claude and the auspex link are. Add it at the end.
@@ -89,6 +110,9 @@ case "$mode" in
     headless)
         cmd=(claude -p --settings "$HOME/.config/auspex/claude/headless-settings.json"
             --disallowedTools "Edit,Write,NotebookEdit" "$prompt")
+        ;;
+    heal)
+        cmd=(claude -p --settings "$HOME/.config/auspex/claude/heal-settings.json" "$prompt")
         ;;
 esac
 
@@ -135,16 +159,17 @@ if [[ "$dry" -eq 1 ]]; then
     printf 'mode: %s\n' "$mode"
     printf 'cwd: %s\n' "$cwd"
     printf 'env: AUSPEX_ACTOR=agent\n'
+    [[ "$mode" != heal ]] || printf 'env: AUSPEX_HEAL_RUN=%s\n' "$AUSPEX_HEAL_RUN"
     [[ "$mode" != window ]] || printf 'herdr app space: %s\n' "$SPACE"
     printf 'run:'
     printf ' %q' "${cmd[@]}"
     printf '\n'
-    [[ "$mode" != headless ]] || printf 'report: %s\n' "$report"
+    [[ "$mode" != headless && "$mode" != heal ]] || printf 'report: %s\n' "$report"
     exit 0
 fi
 
 cd -- "$cwd" || auspex_die "cannot enter $cwd"
-if [[ "$mode" == headless ]]; then
+if [[ "$mode" == headless || "$mode" == heal ]]; then
     mkdir -p -- "$(dirname -- "$report")"
     "${cmd[@]}" >"$report"
     printf 'report: %s\n' "$report"

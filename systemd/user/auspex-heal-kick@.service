@@ -1,0 +1,6 @@
+[Unit]
+Description=Ask auspex self-heal to look at %i
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/auspex heal kick unit-failed:%i

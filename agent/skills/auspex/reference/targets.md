@@ -8,12 +8,16 @@ Change the source in the repo, never the target.
 | `~/.claude/settings.json` | `claude/deny.json` | merge:claude-settings | any |
 | `~/.config/auspex/claude/agent-settings.json` | `claude/agent-settings.json` | copy | any |
 | `~/.config/auspex/claude/headless-settings.json` | `claude/headless-settings.json` | copy | any |
+| `~/.config/auspex/claude/heal-settings.json` | `claude/heal-settings.json` | copy | any |
 | `~/.claude/skills/auspex/` | `agent/skills/auspex/` | tree | any |
 | `~/.config/kglobalshortcutsrc` | `config/kde/agent-shortcuts.ini` | merge:kglobalshortcuts | kde |
 | `~/.local/share/applications/auspex-agent.desktop` | `config/applications/auspex-agent.desktop` | copy | kde |
 | `~/.config/systemd/user/auspex-update-check.service` | `systemd/user/auspex-update-check.service` | copy | any |
 | `~/.config/systemd/user/auspex-update-check.timer` | `systemd/user/auspex-update-check.timer` | copy | any |
 | `~/.config/systemd/user/herdr-desktop.service` | `systemd/user/herdr-desktop.service` | copy | any |
+| `~/.config/systemd/user/auspex-heal.service` | `systemd/user/auspex-heal.service` | copy | any |
+| `~/.config/systemd/user/auspex-heal.timer` | `systemd/user/auspex-heal.timer` | copy | any |
+| `~/.config/systemd/user/auspex-heal-kick@.service` | `systemd/user/auspex-heal-kick@.service` | copy | any |
 | `~/.config/hypr/hyprland.lua` | `config/hypr/hyprland.lua` | copy | hyprland |
 | `~/.config/hypr/agent-binds.lua` | `config/hypr/agent-binds.lua` | copy | hyprland |
 | `~/.config/hypr/equator.lua` | `config/hypr/equator.lua` | copy | any |

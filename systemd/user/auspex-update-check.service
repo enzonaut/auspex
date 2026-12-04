@@ -1,5 +1,6 @@
 [Unit]
 Description=auspex Arch update check (read-only report)
+OnFailure=auspex-heal-kick@%n.service
 
 [Service]
 Type=oneshot

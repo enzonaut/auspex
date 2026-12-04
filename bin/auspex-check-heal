@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# auspex:summary=Verify the heal units, timer, heal settings deny list and Lua hook, and run the heal tests
+# auspex:args=none
+# auspex:level=1
+# auspex:requires-sudo=false
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=../lib/common.sh
+source "${AUSPEX:-$(dirname "$(readlink -f "$0")")/..}/lib/common.sh"
+
+for tool in systemd-analyze jq; do
+    if ! command -v "$tool" >/dev/null 2>&1; then
+        printf '%s is missing\n' "$tool"
+        exit 77
+    fi
+done
+if ! command -v bats >/dev/null 2>&1; then
+    printf 'bats is missing; run step 030-auspex-tools\n'
+    exit 77
+fi
+
+units="$AUSPEX/systemd/user"
+fail=0
+
+ok() { printf 'ok   %s\n' "$1"; }
+bad() {
+    printf 'FAIL %s\n' "$1"
+    fail=1
+}
+
+# systemd-analyze verify wants ExecStart to exist. Verify copies in a temp
+# folder with the command paths made absolute.
+tmp="$(mktemp -d)"
+trap 'rm -rf -- "$tmp"' EXIT
+for f in auspex-heal.service auspex-heal.timer auspex-heal-kick@.service \
+    herdr-desktop.service auspex-update-check.service; do
+    sed -e "s|%h/.local/bin/auspex|$AUSPEX/bin/auspex|" \
+        -e "s|%h/.local/bin/herdr-app|/bin/true|" "$units/$f" >"$tmp/$f"
+done
+# A template unit is verified through an instance name.
+cp -- "$tmp/auspex-heal-kick@.service" "$tmp/auspex-heal-kick@herdr-desktop.service.service"
+if out="$(systemd-analyze --user verify "$tmp/auspex-heal.service" "$tmp/auspex-heal.timer" \
+    "$tmp/auspex-heal-kick@herdr-desktop.service.service" \
+    "$tmp/herdr-desktop.service" "$tmp/auspex-update-check.service" 2>&1)"; then
+    ok 'systemd-analyze verify'
+else
+    bad 'systemd-analyze verify'
+    printf '%s\n' "$out"
+fi
+
+for line in OnUnitActiveSec=30min WantedBy=timers.target; do
+    if grep -qx "$line" "$units/auspex-heal.timer"; then
+        ok "auspex-heal.timer has $line"
+    else
+        bad "auspex-heal.timer has no $line"
+    fi
+done
+
+settings="$AUSPEX/claude/heal-settings.json"
+for rule in 'Bash(sudo*)' 'Bash(auspex system apply*)' 'Bash(auspex system undo*)' 'Bash(git * push*)'; do
+    if jq -e --arg r "$rule" '.permissions.deny | index($r) != null' "$settings" >/dev/null 2>&1; then
+        ok "heal-settings.json denies $rule"
+    else
+        bad "heal-settings.json does not deny $rule"
+    fi
+done
+
+lua="$AUSPEX/config/hypr/hyprland.lua"
+hook="$(grep -n -m1 -F 'hl.on("config.reloaded"' "$lua" | cut -d: -f1 || true)"
+first_dofile="$(grep -n -m1 -F 'dofile(' "$lua" | cut -d: -f1 || true)"
+if [[ -n "$hook" && (-z "$first_dofile" || "$hook" -lt "$first_dofile") ]]; then
+    ok 'hyprland.lua has the config.reloaded hook above the first dofile'
+else
+    bad "hyprland.lua config.reloaded hook (line ${hook:-none}) is not above the first dofile (line ${first_dofile:-none})"
+fi
+
+tests="$AUSPEX/tests"
+bats "$tests/heal.bats" "$tests/heal-units.bats" "$tests/heal-hooks.bats" \
+    "$tests/heal-lua.bats" "$tests/heal-agent.bats" || fail=1
+exit "$fail"

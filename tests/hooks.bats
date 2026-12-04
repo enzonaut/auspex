@@ -5,6 +5,7 @@ load fixtures/apply/helper
 
 setup() {
     apply_test_setup
+    export AUSPEX_HEAL=0
 }
 
 teardown() {

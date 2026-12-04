@@ -64,6 +64,19 @@ the operator applies.
 - An undo is itself a generation. `auspex undo` on an undo is a redo.
 - `auspex status` prints the last generation and any drift.
 
+## Self-heal
+
+- A heal run starts after `auspex apply`, after `auspex undo`, on a Hyprland
+  reload, when a user unit fails, and from the 30 min timer.
+- Heal changes only the user tier. It commits each fix as `heal <fault id>`.
+- For a system step, heal runs `auspex system prepare` and shows a
+  notification. The operator applies the step.
+- `auspex heal status` and `auspex heal log` show what heal did. Read them
+  before you change a file that heal changed.
+- `auspex heal off --reason <text>` stops heal. `auspex heal on` starts it
+  again. Turn heal off before a long hand-edit session.
+- Do not edit `~/.local/state/auspex/heal/` by hand.
+
 ## Checks
 
 - `auspex check` runs every check. Run it before a commit that changes `bin/`,

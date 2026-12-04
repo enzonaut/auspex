@@ -28,6 +28,7 @@
       "Bash(pacman -Q*)",
       "Bash(nvidia-smi*)",
       "Bash(auspex apply*)",
+      "Bash(auspex heal*)",
       "Bash(auspex undo*)",
       "Bash(auspex theme build*)"
     ]

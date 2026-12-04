@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+printf 'heal-check-stub %s\n' "$*" >>"$BATS_TEST_TMPDIR/calls"
+rc="$(cat "$BATS_TEST_TMPDIR/stub/check-rc" 2>/dev/null)"
+exit "${rc:-0}"
