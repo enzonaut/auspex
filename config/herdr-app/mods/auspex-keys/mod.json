@@ -1,0 +1,12 @@
+{
+  "place": "none",
+  "title": "Keys",
+  "palette": [
+    {
+      "title": "Show desktop keys",
+      "command": "mod.open",
+      "args": { "name": "auspex-keys" },
+      "words": "keys shortcuts"
+    }
+  ]
+}

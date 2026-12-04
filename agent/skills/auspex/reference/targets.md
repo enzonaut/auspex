@@ -38,3 +38,6 @@ Change the source in the repo, never the target.
 | `~/.config/herdr-app/layouts/avgvr.json` | `config/herdr-app/layouts/avgvr.json` | copy | any |
 | `~/.config/herdr-app/mods/avgvr-spaces/main.js` | `config/herdr-app/mods/avgvr-spaces/main.js` | copy | any |
 | `~/.config/herdr-app/mods/avgvr-spaces/mod.json` | `config/herdr-app/mods/avgvr-spaces/mod.json` | copy | any |
+| `~/.config/herdr-app/mods/auspex-keys/keys-data.js` | `config/herdr-app/mods/auspex-keys/keys-data.js` | copy | any |
+| `~/.config/herdr-app/mods/auspex-keys/main.js` | `config/herdr-app/mods/auspex-keys/main.js` | copy | any |
+| `~/.config/herdr-app/mods/auspex-keys/mod.json` | `config/herdr-app/mods/auspex-keys/mod.json` | copy | any |

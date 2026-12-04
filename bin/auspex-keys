@@ -7,7 +7,8 @@ set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=../lib/common.sh
 source "${AUSPEX:-$(dirname "$(readlink -f "$0")")/..}/lib/common.sh"
 
-MADE=(config/kde/agent-shortcuts.ini config/hypr/agent-binds.lua config/hypr/keys.txt)
+MADE=(config/kde/agent-shortcuts.ini config/hypr/agent-binds.lua config/hypr/keys.txt
+    config/herdr-app/mods/auspex-keys/keys-data.js)
 KEYS_FILE="config/agent-keys.conf"
 HYPR_FILE="config/hypr/hyprland.lua"
 declare -A KEY=()
@@ -86,7 +87,7 @@ label_rows() {
         if [[ "$line" =~ ^'-- key: '(.+)' | '(.+)$ ]]; then
             [[ -z "$label_row" ]] || auspex_die "$src line $((n - 1)): label has no hl.bind or for line after it"
             ((${#BASH_REMATCH[2]} <= 40)) || auspex_die "$src line $n: label text is longer than 40 characters"
-            label_row="$(printf '%-22s  %s' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}")"
+            label_row="${BASH_REMATCH[1]}"$'\t'"${BASH_REMATCH[2]}"
             continue
         fi
         case "$line" in
@@ -118,8 +119,26 @@ key_rows() {
 }
 
 print_keys_list() {
+    local key text
     printf 'Made by auspex keys render. Do not edit.\n'
-    printf '%s\n' "$ROWS"
+    while IFS=$'\t' read -r key text; do
+        printf '%-22s  %s\n' "$key" "$text"
+    done <<<"$ROWS"
+}
+
+js_string() {
+    local s="${1//\\/\\\\}"
+    printf '"%s"' "${s//\"/\\\"}"
+}
+
+print_keys_js() {
+    local key text
+    printf '// Made by auspex keys render. Do not edit.\n'
+    printf 'export const KEYS = [\n'
+    while IFS=$'\t' read -r key text; do
+        printf '  [%s, %s],\n' "$(js_string "$key")" "$(js_string "$text")"
+    done <<<"$ROWS"
+    printf '];\n'
 }
 
 made() {
@@ -127,6 +146,7 @@ made() {
         config/kde/agent-shortcuts.ini) print_kde ;;
         config/hypr/agent-binds.lua) print_hypr ;;
         config/hypr/keys.txt) print_keys_list ;;
+        config/herdr-app/mods/auspex-keys/keys-data.js) print_keys_js ;;
     esac
 }
 
