@@ -1,7 +1,8 @@
 # Hyprland
 
-Hyprland is a 2nd SDDM session beside Plasma. SDDM keeps Plasma as the
-default. `auspex facts` tells which session runs now.
+Hyprland is a 2nd SDDM session beside Plasma. SDDM preselects Hyprland.
+Plasma is the fallback for 1 login. `auspex facts` tells which session runs
+now.
 
 Check `reference/targets.md` before you edit: if a file has no manifest row,
 it is not installed.
@@ -60,13 +61,39 @@ the defaults, except `idleinhibit fullscreen`. Launchers and dialogs float.
 
 ## The herdr app
 
-The herdr app is the only terminal. `SUPER + Return` focuses it when a
-`herdr-app` client runs, and starts it if not. Hyprland starts it at login on
-workspace 1 with the exec rule `[workspace 1 silent] herdr-app`. The window
-rule `class = "^herdr-app$"` tiles it on workspace 1.
+The herdr app is the only terminal. `herdr-desktop.service` starts it at
+login (see "herdr desktop" below). The window rule `class = "^herdr-app$"`
+tiles it on workspace 1.
 
 Confirm the class with `hyprctl clients -j`. If the class is not `herdr-app`,
 change the class in the bind, the window rule and `bin/auspex-check-hyprland-rules`.
+
+## herdr desktop
+
+- `herdr-desktop.service` runs the herdr app. Only the Hyprland hooks start
+  and stop it (`hyprland.start`, `hyprland.shutdown`). Never enable it.
+- Workspace 1 holds only the herdr app, with no gap and no border.
+- `SUPER + Return` goes home to the herdr app.
+- `SUPER + Q` does not close the herdr app. It shows a hint.
+- `SUPER + /` shows all keys. The herdr app palette item "Show desktop keys"
+  shows the same list.
+
+## Keys list
+
+Put a label line `-- key: <KEYS> | <TEXT>` before each new `hl.bind(`. Then
+run `auspex keys render`. `auspex check keys` fails when `keys.txt` or
+`keys-data.js` is out of date.
+
+## Tiling layout
+
+The layout is `equator` (`config/hypr/equator.lua`):
+
+- 1 window: it fills the work area.
+- 2 windows: 2 columns side by side.
+- 3 windows: top-left, top-right, bottom full width.
+- 4 windows: the 4 corners.
+- 5 windows: 3 on top, 2 on the bottom.
+- 6 windows: 3 on top, 3 on the bottom.
 
 ## Refresh rate questions
 
