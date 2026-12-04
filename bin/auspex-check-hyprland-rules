@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# auspex:summary=Verify that config/hypr/hyprland.lua has a window rule for each row of spec 9.5
+# auspex:summary=Verify that config/hypr/hyprland.lua has a window rule for each row of spec 9.5 and starts and stops herdr-desktop.service
 # auspex:args=none
 # auspex:level=1
 # auspex:requires-sudo=false
@@ -39,6 +39,24 @@ for ((i = 0; i < ${#rows[@]}; i += 3)); do
         printf 'ok   %s\n' "$name"
     else
         printf 'FAIL %s: no rule with %s and %s\n' "$name" "$match" "$rule"
+        fail=1
+    fi
+done
+
+hook_body() {
+    awk -v start="hl.on(\"$1\", function()" \
+        'index($0, start) == 1 { inside = 1; next } inside && /^end\)/ { exit } inside' "$config"
+}
+hooks=(
+    hyprland.start 'systemctl --user start herdr-desktop.service'
+    hyprland.shutdown 'systemctl --user stop herdr-desktop.service'
+)
+for ((i = 0; i < ${#hooks[@]}; i += 2)); do
+    hook="${hooks[i]}" cmd="${hooks[i + 1]}"
+    if hook_body "$hook" | grep -qF -- "$cmd"; then
+        printf 'ok   %s hook runs %s\n' "$hook" "$cmd"
+    else
+        printf 'FAIL %s hook: no %s\n' "$hook" "$cmd"
         fail=1
     fi
 done

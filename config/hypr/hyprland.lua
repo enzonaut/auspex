@@ -19,8 +19,10 @@ hl.config({
   },
 })
 
+local herdr_start_check
+
 hl.on("hyprland.start", function()
-  hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP")
+  hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP HYPRLAND_INSTANCE_SIGNATURE")
   hl.exec_cmd("/usr/lib/pam_kwallet_init")
   hl.exec_cmd("hyprpaper")
   hl.exec_cmd("waybar")
@@ -29,12 +31,34 @@ hl.on("hyprland.start", function()
   hl.exec_cmd("systemctl --user start hyprpolkitagent")
   hl.exec_cmd("nm-applet --indicator")
   hl.exec_cmd("blueman-applet")
-  hl.exec_cmd("[workspace 1 silent] herdr-app")
+  hl.exec_cmd("notify-send -a auspex -t 4000 'Starting herdr' 'SUPER+/ shows all keys. SUPER+Return goes home.'")
+  hl.exec_cmd("systemctl --user daemon-reload; systemctl --user reset-failed herdr-desktop.service; systemctl --user start herdr-desktop.service")
+  herdr_start_check = hl.timer(function()
+    if #hl.get_windows({ class = "herdr-app" }) == 0 then
+      hl.exec_cmd("notify-send -u critical 'herdr did not start' 'Press SUPER+Return to try again. Logs: journalctl --user -u herdr-desktop'")
+    end
+  end, { timeout = 15000, type = "oneshot" })
 end)
 
-hl.bind("SUPER + Return", hl.dsp.exec_cmd("hyprctl clients -j | jq -e '.[] | select(.class == \"herdr-app\")' >/dev/null && hyprctl dispatch focuswindow class:herdr-app || herdr-app"))
+hl.on("hyprland.shutdown", function()
+  hl.exec_cmd("systemctl --user stop herdr-desktop.service")
+end)
+
+hl.bind("SUPER + Return", function()
+  hl.dispatch(hl.dsp.focus({ workspace = "1" }))
+  if #hl.get_windows({ class = "herdr-app" }) == 0 then
+    hl.exec_cmd("systemctl --user reset-failed herdr-desktop.service; systemctl --user start herdr-desktop.service")
+  end
+end)
 hl.bind("SUPER + Space", hl.dsp.exec_cmd("fuzzel"))
-hl.bind("SUPER + Q", hl.dsp.window.close())
+hl.bind("SUPER + Q", function()
+  local w = hl.get_active_window()
+  if w and w.class == "herdr-app" then
+    hl.exec_cmd("notify-send -a auspex -t 2500 'herdr stays open' 'Close a tab inside herdr. SUPER+/ shows all keys.'")
+    return
+  end
+  hl.dispatch(hl.dsp.window.close())
+end)
 hl.bind("SUPER + F", hl.dsp.window.fullscreen({ mode = "fullscreen" }))
 hl.bind("SUPER + V", hl.dsp.window.float({ action = "toggle" }))
 for i = 1, 9 do
@@ -44,7 +68,10 @@ end
 hl.bind("Print", hl.dsp.exec_cmd('grim -g "$(slurp)" - | satty -f -'))
 hl.bind("SHIFT + Print", hl.dsp.exec_cmd('grim -g "$(slurp)" - | wl-copy'))
 hl.bind("SUPER + L", hl.dsp.exec_cmd("pidof hyprlock || hyprlock"))
-hl.bind("SUPER + SHIFT + E", hl.dsp.exit())
+hl.bind("SUPER + SHIFT + E", function()
+  hl.exec_cmd("systemctl --user stop herdr-desktop.service")
+  hl.dispatch(hl.dsp.exit())
+end)
 
 hl.bind("XF86AudioRaiseVolume", hl.dsp.exec_cmd("wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+"), { locked = true, repeating = true })
 hl.bind("XF86AudioLowerVolume", hl.dsp.exec_cmd("wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"), { locked = true, repeating = true })

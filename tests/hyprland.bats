@@ -187,13 +187,58 @@ render_hypr() {
     grep -q -- '--verify-config -c .*/hyprland.lua' "$TEST_TMP/hypr.calls"
 }
 
-@test "SUPER+Return starts or raises herdr-app, it autostarts, and no ghostty is left" {
+hook_body() {
+    awk -v start="hl.on(\"$1\", function()" \
+        'index($0, start) == 1 { inside = 1; next } inside && /^end\)/ { exit } inside' "$2"
+}
+
+bind_body() {
+    awk -v start="hl.bind(\"$1\", function()" \
+        'index($0, start) == 1 { inside = 1; next } inside && /^end\)/ { exit } inside' "$2"
+}
+
+@test "the start hook starts herdr-desktop.service and does not exec herdr-app" {
     f="$AUSPEX_REPO/config/hypr/hyprland.lua"
+    hook_body hyprland.start "$f" | grep -qF 'systemctl --user start herdr-desktop.service'
+    run grep -F '[workspace 1 silent] herdr-app' "$f"
+    [ "$status" -eq 1 ]
     run grep -n ghostty "$f"
     [ "$status" -eq 1 ]
-    grep -F 'hl.bind("SUPER + Return"' "$f" | grep -qF 'focuswindow class:herdr-app || herdr-app'
-    grep -qF 'hl.exec_cmd("[workspace 1 silent] herdr-app")' "$f"
-    grep -qF 'hl.window_rule({ match = { class = "^herdr-app$" }, tile = true, workspace = "1" })' "$f"
+}
+
+@test "SUPER+Return goes to workspace 1 and starts herdr-desktop.service, with no jq" {
+    f="$AUSPEX_REPO/config/hypr/hyprland.lua"
+    body="$(bind_body 'SUPER + Return' "$f")"
+    grep -qF 'hl.dsp.focus({ workspace = "1" })' <<<"$body"
+    grep -qF 'herdr-desktop.service' <<<"$body"
+    run grep -w jq "$f"
+    [ "$status" -eq 1 ]
+}
+
+@test "the shutdown hook and SUPER+SHIFT+E stop herdr-desktop.service" {
+    f="$AUSPEX_REPO/config/hypr/hyprland.lua"
+    hook_body hyprland.shutdown "$f" | grep -qF 'systemctl --user stop herdr-desktop.service'
+    bind_body 'SUPER + SHIFT + E' "$f" | grep -qF 'systemctl --user stop herdr-desktop.service'
+}
+
+@test "SUPER+Q does not close herdr-app and closes other windows" {
+    body="$(bind_body 'SUPER + Q' "$AUSPEX_REPO/config/hypr/hyprland.lua")"
+    grep -qF 'w.class == "herdr-app"' <<<"$body"
+    grep -qF 'hl.dispatch(hl.dsp.window.close())' <<<"$body"
+}
+
+@test "the herdr-app window rule is still present" {
+    grep -qF 'hl.window_rule({ match = { class = "^herdr-app$" }, tile = true, workspace = "1" })' \
+        "$AUSPEX_REPO/config/hypr/hyprland.lua"
+}
+
+@test "check hyprland-rules fails when the start hook does not start the unit" {
+    hypr_repo_copy
+    sed -i '/systemctl --user start herdr-desktop.service")$/d' "$AUSPEX/config/hypr/hyprland.lua"
+    run auspex check hyprland-rules
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"FAIL hyprland.start hook: no systemctl --user start herdr-desktop.service"* ]]
+    [[ "$output" == *"ok   hyprland.shutdown hook runs"* ]]
 }
 
 @test "check hyprland-rules fails when the herdr-app rule is missing" {
