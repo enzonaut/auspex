@@ -203,3 +203,10 @@ render_hypr() {
     [ "$status" -eq 1 ]
     [[ "$output" == *"FAIL herdr app"* ]]
 }
+
+@test "SUPER+Space execs fuzzel and no bind is SUPER+D" {
+    f="$AUSPEX_REPO/config/hypr/hyprland.lua"
+    grep -qF 'hl.bind("SUPER + Space", hl.dsp.exec_cmd("fuzzel"))' "$f"
+    run grep -F 'hl.bind("SUPER + D"' "$f"
+    [ "$status" -eq 1 ]
+}
