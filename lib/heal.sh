@@ -6,6 +6,13 @@
 # shellcheck source-path=SCRIPTDIR source=common.sh
 source "${AUSPEX:-$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/..}/lib/common.sh"
 
+# Loop guard (docs/specs/self-heal.md section 8). The daily cap is a guess at
+# cost and noise (Open question 5): change it here.
+HEAL_MAX_AGENT_STARTS_PER_DAY=6
+HEAL_MAX_ATTEMPTS_PER_DAY=2
+HEAL_COOLDOWN=1800
+HEAL_DAY=86400
+
 heal_state_dir() {
     printf '%s\n' "$AUSPEX_STATE/heal"
 }
@@ -204,11 +211,13 @@ heal_fault_file() {
     printf '%s\n' "$(heal_state_dir)/faults/$1.json"
 }
 
+# heal_fault_get <id> <filter> [<jq args>...]
 heal_fault_get() {
-    local f
+    local f filter="$2"
     f="$(heal_fault_file "$1")"
+    shift 2
     [[ -f "$f" ]] || return 0
-    jq -r "$2 // empty" "$f" 2>/dev/null || true
+    jq -r "$@" "$filter // empty" "$f" 2>/dev/null || true
 }
 
 heal_fault_set() {
@@ -221,10 +230,17 @@ heal_fault_set() {
     jq "$@" "$filter" "$f" >"$tmp" && mv "$tmp" "$f"
 }
 
+# heal_fault_seen <id>: a fault that was fixed less than 24 h ago and comes
+# back turns its fixed attempt into a failed one.
 heal_fault_seen() {
-    # shellcheck disable=SC2016 # $now is a jq variable
-    heal_fault_set "$1" '.first_seen //= $now | .last_seen = $now | .attempts //= []' \
-        --argjson now "$(heal_now)"
+    # shellcheck disable=SC2016 # $now and $day are jq variables
+    heal_fault_set "$1" '.first_seen //= $now | .last_seen = $now | .attempts //= []
+        | if .state == "fixed" and (.attempts | length) > 0
+              and $now - (.attempts | last | .time) < $day
+          then .attempts[-1].outcome = "came back" | .state = "open"
+          else . end
+        | .state //= "open" | if .state == "fixed" then .state = "open" else . end' \
+        --argjson now "$(heal_now)" --argjson day "$HEAL_DAY"
 }
 
 heal_notify() {
@@ -408,7 +424,8 @@ heal_call_agent() {
         outcome=fixed
     fi
     # shellcheck disable=SC2016 # $now, $run and $outcome are jq variables
-    heal_fault_set "$id" '.attempts += [{time: $now, run: $run, outcome: $outcome}]' \
+    heal_fault_set "$id" '.attempts += [{time: $now, run: $run, outcome: $outcome}]
+        | .state = (if $outcome == "fixed" then "fixed" else "open" end)' \
         --argjson now "$(heal_now)" --arg run "$run" --arg outcome "$outcome"
     heal_log "$run" "$id" agent "$outcome"
     heal_report "$rundir" "$id: $(heal_what_broke "$line"). Agent: $outcome. Report: $rundir/$id/agent.md"
@@ -420,14 +437,44 @@ heal_call_agent() {
 heal_in_cooldown() {
     local last
     last="$(heal_fault_get "$1" '.attempts | last | .time')"
-    [[ -n "$last" ]] && (($(heal_now) - last < 1800))
+    [[ -n "$last" ]] && (($(heal_now) - last < HEAL_COOLDOWN))
+}
+
+# heal_attempts_today <id>: the number of agent attempts in the last 24 h.
+heal_attempts_today() {
+    # shellcheck disable=SC2016 # $since is a jq variable
+    heal_fault_get "$1" '[.attempts[]? | select(.time > $since)] | length' \
+        --argjson since "$(($(heal_now) - HEAL_DAY))"
+}
+
+# heal_given_up <run> <line>: true when the fault had its 2 attempts in 24 h.
+# It then sets the state given-up and notifies at most 1 time per 24 h.
+heal_given_up() {
+    local run="$1" line="$2" id n last now
+    id="${line%%$'\t'*}"
+    n="$(heal_attempts_today "$id")"
+    ((${n:-0} >= HEAL_MAX_ATTEMPTS_PER_DAY)) || return 1
+    now="$(heal_now)"
+    last="$(heal_fault_get "$id" .given_up_notified)"
+    if [[ -n "$last" ]] && ((now - last < HEAL_DAY)); then
+        heal_fault_set "$id" '.state = "given-up"'
+        heal_log "$run" "$id" agent given-up
+        return 0
+    fi
+    # shellcheck disable=SC2016 # $now is a jq variable
+    heal_fault_set "$id" '.state = "given-up" | .given_up_notified = $now' --argjson now "$now"
+    heal_log "$run" "$id" agent "given-up, notified"
+    heal_report "$(heal_state_dir)/$run" "$id: $(heal_what_broke "$line"). Given up after $n attempts in 24 h."
+    heal_notify critical "auspex stopped trying: $(heal_what_broke "$line"). Report: auspex heal log"
 }
 
 heal_agent() {
     local run="$1" rundir="$2" eligible="$3" line pick="" id
     while IFS= read -r line; do
         id="${line%%$'\t'*}"
-        if heal_in_cooldown "$id"; then
+        if heal_given_up "$run" "$line"; then
+            continue
+        elif heal_in_cooldown "$id"; then
             heal_log "$run" "$id" agent cooldown
         elif [[ -z "$pick" ]]; then
             pick="$line"
@@ -452,7 +499,7 @@ heal_handle() {
         IFS=$'\t' read -r _ class _ text <<<"$line"
         heal_fault_seen "${line%%$'\t'*}"
         case "$class:$text" in
-            system-step:*) continue ;;
+            system-step:*) heal_fault_set "${line%%$'\t'*}" '.state = "system"' ;;
             apply-drift:hand-edit) heal_hand_edit "$run" "$line" ;;
             apply-drift:*) eligible+="$line"$'\n' ;;
             *) heal_remedy "$run" "$rundir" "$line" || eligible+="$line"$'\n' ;;

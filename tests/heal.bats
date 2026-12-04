@@ -649,3 +649,47 @@ log_count() {
     [ "$(count_calls notify-send)" -eq 0 ]
     [ "$(count_calls hyprctl\ -i\ sigA\ reload)" -eq 0 ]
 }
+
+heal_at() {
+    AUSPEX_HEAL_NOW=$((1800000000 + $1 * 60)) run auspex heal run
+    [ "$status" -eq 0 ]
+}
+
+hypr_fault_json() {
+    local id
+    id="$(auspex-heal check | cut -f1)"
+    cat "$(heal_dir)/faults/$id.json"
+}
+
+@test "R8: a fault that never clears: agent at 0 and 40 min, given-up at 80 min with 1 notification, none at 90" {
+    hypr_fault
+    git_repo
+    heal_at 0
+    [ "$(count_calls auspex-agent)" -eq 1 ]
+    heal_at 10
+    [ "$(count_calls auspex-agent)" -eq 1 ]
+    heal_at 40
+    [ "$(count_calls auspex-agent)" -eq 2 ]
+    before="$(count_calls notify-send)"
+    heal_at 80
+    [ "$(count_calls auspex-agent)" -eq 2 ]
+    [ "$(count_calls notify-send)" -eq $((before + 1)) ]
+    grep -qF 'notify-send --app-name=auspex -u critical auspex stopped trying: ' "$BATS_TEST_TMPDIR/calls"
+    [ "$(hypr_fault_json | jq -r .state)" = given-up ]
+    heal_at 90
+    [ "$(count_calls auspex-agent)" -eq 2 ]
+    [ "$(count_calls notify-send)" -eq $((before + 1)) ]
+}
+
+@test "fault json: has first_seen, last_seen, attempts and state" {
+    hypr_fault
+    git_repo
+    heal_at 0
+    heal_at 10
+    json="$(hypr_fault_json)"
+    [ "$(jq -r .first_seen <<<"$json")" -eq 1800000000 ]
+    [ "$(jq -r .last_seen <<<"$json")" -eq 1800000600 ]
+    [ "$(jq -r '.attempts | length' <<<"$json")" -eq 1 ]
+    [ "$(jq -r '.attempts[0] | "\(.time) \(.outcome)"' <<<"$json")" = "1800000000 not fixed" ]
+    [ "$(jq -r .state <<<"$json")" = open ]
+}
