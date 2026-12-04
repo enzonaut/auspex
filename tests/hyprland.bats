@@ -306,3 +306,63 @@ bind_body() {
     run grep -F 'hl.bind("SUPER + D"' "$f"
     [ "$status" -eq 1 ]
 }
+
+equator_boxes() {
+    command -v lua >/dev/null 2>&1 || skip "lua is not installed"
+    run lua - "$AUSPEX_REPO/config/hypr/equator.lua" "$@" <<<'
+local e = dofile(arg[1])
+local n, x, y, w, h = tonumber(arg[2]), tonumber(arg[3]), tonumber(arg[4]), tonumber(arg[5]), tonumber(arg[6])
+local boxes = e.boxes(n, { x = x, y = y, w = w, h = h })
+print(#boxes)
+for _, b in ipairs(boxes) do print(b.x .. "," .. b.y .. "," .. b.w .. "," .. b.h) end
+'
+    [ "$status" -eq 0 ]
+}
+
+@test "equator: 0 windows give no box" {
+    equator_boxes 0 10 20 1200 800
+    [ "$output" = "0" ]
+}
+
+@test "equator: 1 window fills the area" {
+    equator_boxes 1 10 20 1200 800
+    [ "$output" = $'1\n10,20,1200,800' ]
+}
+
+@test "equator: 2 windows are side by side" {
+    equator_boxes 2 10 20 1200 800
+    [ "$output" = $'2\n10,20,600,800\n610,20,600,800' ]
+}
+
+@test "equator: 3 windows are 2 top corners and the bottom half" {
+    equator_boxes 3 10 20 1200 800
+    [ "$output" = $'3\n10,20,600,400\n610,20,600,400\n10,420,1200,400' ]
+}
+
+@test "equator: 4 windows are the 4 corners" {
+    equator_boxes 4 10 20 1200 800
+    [ "$output" = $'4\n10,20,600,400\n610,20,600,400\n10,420,600,400\n610,420,600,400' ]
+}
+
+@test "equator: 5 windows are 3 on top and 2 on the bottom" {
+    equator_boxes 5 10 20 1200 800
+    [ "$output" = $'5\n10,20,400,400\n410,20,400,400\n810,20,400,400\n10,420,600,400\n610,420,600,400' ]
+}
+
+@test "equator: 6 windows are 3 on top and 3 on the bottom" {
+    equator_boxes 6 10 20 1200 800
+    [ "$output" = $'6\n10,20,400,400\n410,20,400,400\n810,20,400,400\n10,420,400,400\n410,420,400,400\n810,420,400,400' ]
+}
+
+@test "equator: boxes on an odd-size area meet with no hole and no overlap" {
+    equator_boxes 3 0 0 1001 801
+    [ "$output" = $'3\n0,0,500,400\n500,0,501,400\n0,400,1001,401' ]
+}
+
+@test "equator: hyprland.lua registers the layout and sets it for all workspaces" {
+    f="$AUSPEX_REPO/config/hypr/hyprland.lua"
+    grep -qF 'dofile(config_dir .. "equator.lua")' "$f"
+    grep -qF 'hl.layout.register("equator"' "$f"
+    grep -qF 'general = { layout = "equator" }' "$f"
+    grep -qP '^config/hypr/equator\.lua\t~/\.config/hypr/equator\.lua\tcopy\tany$' "$AUSPEX_REPO/manifest/user.tsv"
+}

@@ -104,6 +104,17 @@ local config_dir = (debug.getinfo(1, "S").source:match("^@(.*/)"))
   or ((os.getenv("HOME") or "") .. "/.config/hypr/")
 dofile(config_dir .. "agent-binds.lua")
 
+local equator = dofile(config_dir .. "equator.lua")
+hl.layout.register("equator", {
+  recalculate = function(ctx)
+    local boxes = equator.boxes(#ctx.targets, ctx.area)
+    for i, target in ipairs(ctx.targets) do
+      target:place(boxes[i])
+    end
+  end,
+})
+hl.config({ general = { layout = "equator" } })
+
 local load_theme = loadfile(config_dir .. "theme.lua")
 local theme = load_theme and load_theme()
 if theme then

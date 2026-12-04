@@ -16,6 +16,7 @@ Change the source in the repo, never the target.
 | `~/.config/systemd/user/herdr-desktop.service` | `systemd/user/herdr-desktop.service` | copy | any |
 | `~/.config/hypr/hyprland.lua` | `config/hypr/hyprland.lua` | copy | hyprland |
 | `~/.config/hypr/agent-binds.lua` | `config/hypr/agent-binds.lua` | copy | hyprland |
+| `~/.config/hypr/equator.lua` | `config/hypr/equator.lua` | copy | any |
 | `~/.config/hypr/keys.txt` | `config/hypr/keys.txt` | copy | any |
 | `~/.config/hypr/hypridle.conf` | `config/hypr/hypridle.conf` | copy | hyprland |
 | `~/.config/hypr/hyprlock.conf` | `templates/hypr/hyprlock.conf.tpl` | render | hyprland |
