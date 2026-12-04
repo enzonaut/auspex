@@ -165,8 +165,6 @@ hl.window_rule({ match = { title = "^(Open File|Save File).*" }, float = true, c
 hl.window_rule({ match = { class = "^xdg-desktop-portal-.*" }, float = true, center = true, size = { "monitor_w * 0.5", "monitor_h * 0.5" } })
 hl.window_rule({ match = { class = "^(org\\.pulseaudio\\.pavucontrol|pavucontrol|blueman-manager|\\.blueman-manager-wrapped|nm-connection-editor)$" }, float = true })
 
--- New windows open on the active workspace and tile (spec R3, 5.3).
--- Workspace 1 has no gaps and no border only while herdr is its 1 tile.
 hl.workspace_rule({ workspace = "1", persistent = true })
 hl.workspace_rule({
   workspace = "r[1-1]w[tv1]",

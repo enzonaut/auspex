@@ -74,7 +74,6 @@ else
     fail=1
 fi
 
-# Workspace 1 has no gaps and no border only while herdr is its 1 tile.
 alone_rule="$(workspace_rule 'r[1-1]w[tv1]')"
 for value in 'gaps_in = 0' 'gaps_out = 0' 'border_size = 0'; do
     if [[ -z "$alone_rule" ]]; then
@@ -93,7 +92,6 @@ if workspace_rule 1 | grep -qE 'gaps_(in|out) = 0|border_size = 0'; then
     fail=1
 fi
 
-# New windows open where the operator is (spec R3). No hook moves them.
 if grep -qE '^hl\.on\("window\.(open|move_to_workspace)"' "$config"; then
     printf 'FAIL window hook: a window.open or window.move_to_workspace hook moves windows\n'
     fail=1
