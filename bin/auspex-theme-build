@@ -44,6 +44,11 @@ MARK_PX=256
 WALL_W=5120
 WALL_H=2160
 RAIL_W=7680
+RAIL_H=44
+RAIL_LINE_H=4.5
+RAIL_PITCH=66
+RAIL_BLOCK_W=42
+RAIL_BLOCK_H=27
 
 FONTS=(
     "jost-latin-variable.woff2:Jost.ttf"
@@ -152,17 +157,14 @@ svg_text() {
         "$(($2 / 2))" "$(($3 * 3 / 4))" "${PAL[font_display]}" "$4" "$5" "$6" "$7")"
 }
 
-# The Rail of sddm/Main.qml at d = 1.5: a 3d bronze_dark line, and 28d x 18d
-# surface blocks at a 44d pitch. The top rail has the line at the top. The
-# under rail has the line at the bottom. 29d = 43.5 px, so the PNG is 44 px high.
 rail_png() {
-    local blocks="" x
-    for ((x = 0; x < RAIL_W; x += 66)); do
-        blocks+="<rect x=\"$x\" y=\"$3\" width=\"42\" height=\"27\" fill=\"${PAL[surface]}\"/>"
+    local name=$1 line_y=$2 blocks_y=$3 blocks="" x
+    for ((x = 0; x < RAIL_W; x += RAIL_PITCH)); do
+        blocks+="<rect x=\"$x\" y=\"$blocks_y\" width=\"$RAIL_BLOCK_W\" height=\"$RAIL_BLOCK_H\" fill=\"${PAL[surface]}\"/>"
     done
-    printf '<svg xmlns="http://www.w3.org/2000/svg" width="%s" height="44" viewBox="0 0 %s 44"><rect y="%s" width="%s" height="4.5" fill="%s"/>%s</svg>\n' \
-        "$RAIL_W" "$RAIL_W" "$2" "$RAIL_W" "${PAL[bronze_dark]}" "$blocks" >"$out/svg/$1.svg"
-    resvg "$out/svg/$1.svg" "$out/$GEN/$1.png" || auspex_die "resvg failed on the $1 SVG"
+    printf '<svg xmlns="http://www.w3.org/2000/svg" width="%s" height="%s" viewBox="0 0 %s %s"><rect y="%s" width="%s" height="%s" fill="%s"/>%s</svg>\n' \
+        "$RAIL_W" "$RAIL_H" "$RAIL_W" "$RAIL_H" "$line_y" "$RAIL_W" "$RAIL_LINE_H" "${PAL[bronze_dark]}" "$blocks" >"$out/svg/$name.svg"
+    resvg "$out/svg/$name.svg" "$out/$GEN/$name.png" || auspex_die "resvg failed on the $name SVG"
 }
 rail_png lock-rail 0 12
 rail_png lock-rail-under 39 0
