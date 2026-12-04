@@ -27,7 +27,7 @@ while IFS=$'\t' read -r src tgt mode _ || [[ -n "${src:-}" ]]; do
     IFS=/ read -ra parts <<<"${tgt#\~/.config/}"
     for p in "${parts[@]}"; do
         case "$p" in
-            k* | plasma* | *rc)
+            kde* | kwin* | kglobal* | k*rc | plasma* | *rc)
                 printf 'FAIL manifest line %d: %s touches a KDE file (%s)\n' "$n" "$tgt" "$p"
                 fail=1
                 break

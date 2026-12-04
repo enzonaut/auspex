@@ -32,7 +32,7 @@ teardown() {
     (cd "$AUSPEX" && sha256sum -c --quiet themes/avgvr/generated/INPUTS.sha256)
     grep -q ' bin/auspex-theme-build$' "$AUSPEX/themes/avgvr/generated/INPUTS.sha256"
     grep -q ' design/directions/c/wallpaper.svg$' "$AUSPEX/themes/avgvr/generated/INPUTS.sha256"
-    ! grep -q SHA256SUMS "$AUSPEX/system/files/avgvr/SHA256SUMS"
+    refute_grep SHA256SUMS "$AUSPEX/system/files/avgvr/SHA256SUMS"
 }
 
 @test "theme build gives resvg both TTF files and the 5120x2160 size" {
@@ -83,7 +83,7 @@ teardown() {
     [ "$status" -eq 0 ]
     [[ "$output" == *"remove system/files/avgvr/fonts/Old.ttf"* ]]
     [ ! -e "$AUSPEX/system/files/avgvr/fonts/Old.ttf" ]
-    ! grep -q Old.ttf "$AUSPEX/system/files/avgvr/SHA256SUMS"
+    refute_grep Old.ttf "$AUSPEX/system/files/avgvr/SHA256SUMS"
 }
 
 @test "theme build stops when a tool is missing" {
@@ -204,4 +204,24 @@ theme_repo_copy() {
     run auspex check theme
     [ "$status" -eq 1 ]
     [[ "$output" == *"manifest/user.tsv"* ]]
+}
+
+@test "the SDDM theme preselects hyprland.desktop and falls back to the last session" {
+    local qml="$AUSPEX_REPO/themes/avgvr/sddm/Main.qml"
+    grep -q 'property int sessionIndex: defaultSession()' "$qml"
+    grep -q 'indexOf("hyprland.desktop")' "$qml"
+    grep -q 'return sessionModel.lastIndex' "$qml"
+    run grep -c 'hyprland-uwsm' "$qml"
+    [ "$output" = 0 ]
+}
+
+@test "the SDDM session delegate has the session file and sets the default index" {
+    local qml="$AUSPEX_REPO/themes/avgvr/sddm/Main.qml"
+    [ "$(grep -c 'property string file: model.file' "$qml")" -eq 1 ]
+    grep -q 'root.sessionIndex = index' "$qml"
+}
+
+@test "the built SDDM Main.qml equals the source and its hash is listed" {
+    cmp "$AUSPEX_REPO/themes/avgvr/sddm/Main.qml" "$AUSPEX_REPO/system/files/avgvr/sddm/Main.qml"
+    (cd "$AUSPEX_REPO/system/files/avgvr" && grep ' sddm/Main.qml$' SHA256SUMS | sha256sum -c --quiet)
 }

@@ -62,6 +62,20 @@ esac'
     make_fake setsid '"$@"'
 }
 
+# refute_grep <grep args...>: fail when grep finds a match, or when grep
+# fails. Use it in place of "! grep": set -e ignores a negated command, so
+# a bare "! grep" line in a bats test never fails the test.
+refute_grep() {
+    local rc=0
+    grep -q "$@" || rc=$?
+    case "$rc" in
+        1) return 0 ;;
+        0) echo "refute_grep: a line matches: grep $*" >&2 ;;
+        *) echo "refute_grep: grep exits $rc: grep $*" >&2 ;;
+    esac
+    return 1
+}
+
 # fake_calls <name>: print the logged calls of a fake, or nothing.
 fake_calls() {
     cat "$CALLS/$1" 2>/dev/null || true

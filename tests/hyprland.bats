@@ -142,6 +142,25 @@ hypr_repo_copy() {
     [ "$status" -eq 0 ]
 }
 
+@test "check kde-untouched passes keys.txt and fails kglobalshortcutsrc and kwinrc" {
+    make_repo_copy
+    mkdir -p "$AUSPEX/manifest"
+    printf '%s\n' \
+        $'config/kde/agent-shortcuts.ini\t~/.config/kglobalshortcutsrc\tmerge:kglobalshortcuts\tkde' \
+        $'config/applications/auspex-agent.desktop\t~/.local/share/applications/auspex-agent.desktop\tcopy\tkde' \
+        $'config/hypr/keys.txt\t~/.config/hypr/keys.txt\tcopy\tany' >"$AUSPEX/manifest/user.tsv"
+    run auspex check kde-untouched
+    [ "$status" -eq 0 ]
+    cp "$AUSPEX/manifest/user.tsv" "$TEST_TMP/base.tsv"
+    for tgt in kglobalshortcutsrc kwinrc; do
+        cp "$TEST_TMP/base.tsv" "$AUSPEX/manifest/user.tsv"
+        printf 'config/x\t~/.config/%s\tcopy\tany\n' "$tgt" >>"$AUSPEX/manifest/user.tsv"
+        run auspex check kde-untouched
+        [ "$status" -ne 0 ]
+        [[ "$output" == *"FAIL manifest line 4: ~/.config/$tgt touches a KDE file ($tgt)"* ]]
+    done
+}
+
 render_hypr() {
     source "$AUSPEX_REPO/lib/common.sh"
     AUSPEX="$AUSPEX_REPO" auspex_render "$AUSPEX_REPO/themes/avgvr/colors.toml" \
@@ -151,7 +170,7 @@ render_hypr() {
 @test "theme.lua renders the AVGVR look with no unresolved key" {
     render_hypr theme.lua.tpl theme.lua
     out="$TEST_TMP/theme.lua"
-    ! grep -q '{{' "$out"
+    refute_grep '{{' "$out"
     grep -q 'border_size = 1' "$out"
     grep -q 'rounding = 0' "$out"
     grep -q 'disable_hyprland_logo = true' "$out"
@@ -187,13 +206,58 @@ render_hypr() {
     grep -q -- '--verify-config -c .*/hyprland.lua' "$TEST_TMP/hypr.calls"
 }
 
-@test "SUPER+Return starts or raises herdr-app, it autostarts, and no ghostty is left" {
+hook_body() {
+    awk -v start="hl.on(\"$1\", function()" \
+        'index($0, start) == 1 { inside = 1; next } inside && /^end\)/ { exit } inside' "$2"
+}
+
+bind_body() {
+    awk -v start="hl.bind(\"$1\", function()" \
+        'index($0, start) == 1 { inside = 1; next } inside && /^end\)/ { exit } inside' "$2"
+}
+
+@test "the start hook starts herdr-desktop.service and does not exec herdr-app" {
     f="$AUSPEX_REPO/config/hypr/hyprland.lua"
+    hook_body hyprland.start "$f" | grep -qF 'systemctl --user start herdr-desktop.service'
+    run grep -F '[workspace 1 silent] herdr-app' "$f"
+    [ "$status" -eq 1 ]
     run grep -n ghostty "$f"
     [ "$status" -eq 1 ]
-    grep -F 'hl.bind("SUPER + Return"' "$f" | grep -qF 'focuswindow class:herdr-app || herdr-app'
-    grep -qF 'hl.exec_cmd("[workspace 1 silent] herdr-app")' "$f"
-    grep -qF 'hl.window_rule({ match = { class = "^herdr-app$" }, tile = true, workspace = "1" })' "$f"
+}
+
+@test "SUPER+Return goes to workspace 1 and starts herdr-desktop.service, with no jq" {
+    f="$AUSPEX_REPO/config/hypr/hyprland.lua"
+    body="$(bind_body 'SUPER + Return' "$f")"
+    grep -qF 'hl.dsp.focus({ workspace = "1" })' <<<"$body"
+    grep -qF 'herdr-desktop.service' <<<"$body"
+    run grep -w jq "$f"
+    [ "$status" -eq 1 ]
+}
+
+@test "the shutdown hook and SUPER+SHIFT+E stop herdr-desktop.service" {
+    f="$AUSPEX_REPO/config/hypr/hyprland.lua"
+    hook_body hyprland.shutdown "$f" | grep -qF 'systemctl --user stop herdr-desktop.service'
+    bind_body 'SUPER + SHIFT + E' "$f" | grep -qF 'systemctl --user stop herdr-desktop.service'
+}
+
+@test "SUPER+Q does not close herdr-app and closes other windows" {
+    body="$(bind_body 'SUPER + Q' "$AUSPEX_REPO/config/hypr/hyprland.lua")"
+    grep -qF 'w.class == "herdr-app"' <<<"$body"
+    grep -qF 'hl.dispatch(hl.dsp.window.close())' <<<"$body"
+}
+
+@test "the herdr-app window rule is still present" {
+    grep -qF 'hl.window_rule({ match = { class = "^herdr-app$" }, tile = true, workspace = "1" })' \
+        "$AUSPEX_REPO/config/hypr/hyprland.lua"
+}
+
+@test "check hyprland-rules fails when the start hook does not start the unit" {
+    hypr_repo_copy
+    sed -i '/systemctl --user start herdr-desktop.service")$/d' "$AUSPEX/config/hypr/hyprland.lua"
+    run auspex check hyprland-rules
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"FAIL hyprland.start hook: no systemctl --user start herdr-desktop.service"* ]]
+    [[ "$output" == *"ok   hyprland.shutdown hook runs"* ]]
 }
 
 @test "check hyprland-rules fails when the herdr-app rule is missing" {
@@ -204,9 +268,116 @@ render_hypr() {
     [[ "$output" == *"FAIL herdr app"* ]]
 }
 
+@test "the workspace 1 rule sets no gaps and no border" {
+    run auspex check hyprland-rules
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"ok   workspace 1 rule sets gaps_in = 0"* ]]
+    [[ "$output" == *"ok   workspace 1 rule sets gaps_out = 0"* ]]
+    [[ "$output" == *"ok   workspace 1 rule sets border_size = 0"* ]]
+}
+
+@test "check hyprland-rules fails when the workspace 1 rule is missing" {
+    hypr_repo_copy
+    sed -i '/^hl\.workspace_rule(/,/^})/d' "$AUSPEX/config/hypr/hyprland.lua"
+    run auspex check hyprland-rules
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"FAIL workspace 1 rule: missing"* ]]
+}
+
+@test "check hyprland-rules fails when the workspace 1 rule keeps a border" {
+    hypr_repo_copy
+    sed -i 's/border_size = 0,/border_size = 2,/' "$AUSPEX/config/hypr/hyprland.lua"
+    run auspex check hyprland-rules
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"FAIL workspace 1 rule: no border_size = 0"* ]]
+}
+
+@test "check hyprland-rules fails when the window.open hook is missing" {
+    hypr_repo_copy
+    sed -i 's/hl.on("window.open"/hl.on("window.close"/' "$AUSPEX/config/hypr/hyprland.lua"
+    run auspex check hyprland-rules
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"FAIL window.open hook: missing"* ]]
+}
+
 @test "SUPER+Space execs fuzzel and no bind is SUPER+D" {
     f="$AUSPEX_REPO/config/hypr/hyprland.lua"
     grep -qF 'hl.bind("SUPER + Space", hl.dsp.exec_cmd("fuzzel"))' "$f"
     run grep -F 'hl.bind("SUPER + D"' "$f"
     [ "$status" -eq 1 ]
+}
+
+@test "hyprland.lua sets the Bibata-Modern-Classic cursor at size 24 in the env" {
+    f="$AUSPEX_REPO/config/hypr/hyprland.lua"
+    grep -qxF 'hl.env("XCURSOR_THEME", "Bibata-Modern-Classic")' "$f"
+    grep -qxF 'hl.env("XCURSOR_SIZE", "24")' "$f"
+    grep -qxF 'hl.env("HYPRCURSOR_THEME", "Bibata-Modern-Classic")' "$f"
+    grep -qxF 'hl.env("HYPRCURSOR_SIZE", "24")' "$f"
+}
+
+@test "the start hook sets the cursor in gsettings and in Hyprland" {
+    body="$(hook_body hyprland.start "$AUSPEX_REPO/config/hypr/hyprland.lua")"
+    grep -qF 'gsettings set org.gnome.desktop.interface cursor-theme Bibata-Modern-Classic' <<<"$body"
+    grep -qF 'gsettings set org.gnome.desktop.interface cursor-size 24' <<<"$body"
+    grep -qF 'hyprctl setcursor Bibata-Modern-Classic 24' <<<"$body"
+}
+
+equator_boxes() {
+    command -v lua >/dev/null 2>&1 || skip "lua is not installed"
+    run lua - "$AUSPEX_REPO/config/hypr/equator.lua" "$@" <<<'
+local e = dofile(arg[1])
+local n, x, y, w, h = tonumber(arg[2]), tonumber(arg[3]), tonumber(arg[4]), tonumber(arg[5]), tonumber(arg[6])
+local boxes = e.boxes(n, { x = x, y = y, w = w, h = h })
+print(#boxes)
+for _, b in ipairs(boxes) do print(b.x .. "," .. b.y .. "," .. b.w .. "," .. b.h) end
+'
+    [ "$status" -eq 0 ]
+}
+
+@test "equator: 0 windows give no box" {
+    equator_boxes 0 10 20 1200 800
+    [ "$output" = "0" ]
+}
+
+@test "equator: 1 window fills the area" {
+    equator_boxes 1 10 20 1200 800
+    [ "$output" = $'1\n10,20,1200,800' ]
+}
+
+@test "equator: 2 windows are side by side" {
+    equator_boxes 2 10 20 1200 800
+    [ "$output" = $'2\n10,20,600,800\n610,20,600,800' ]
+}
+
+@test "equator: 3 windows are 2 top corners and the bottom half" {
+    equator_boxes 3 10 20 1200 800
+    [ "$output" = $'3\n10,20,600,400\n610,20,600,400\n10,420,1200,400' ]
+}
+
+@test "equator: 4 windows are the 4 corners" {
+    equator_boxes 4 10 20 1200 800
+    [ "$output" = $'4\n10,20,600,400\n610,20,600,400\n10,420,600,400\n610,420,600,400' ]
+}
+
+@test "equator: 5 windows are 3 on top and 2 on the bottom" {
+    equator_boxes 5 10 20 1200 800
+    [ "$output" = $'5\n10,20,400,400\n410,20,400,400\n810,20,400,400\n10,420,600,400\n610,420,600,400' ]
+}
+
+@test "equator: 6 windows are 3 on top and 3 on the bottom" {
+    equator_boxes 6 10 20 1200 800
+    [ "$output" = $'6\n10,20,400,400\n410,20,400,400\n810,20,400,400\n10,420,400,400\n410,420,400,400\n810,420,400,400' ]
+}
+
+@test "equator: boxes on an odd-size area meet with no hole and no overlap" {
+    equator_boxes 3 0 0 1001 801
+    [ "$output" = $'3\n0,0,500,400\n500,0,501,400\n0,400,1001,401' ]
+}
+
+@test "equator: hyprland.lua registers the layout and sets it for all workspaces" {
+    f="$AUSPEX_REPO/config/hypr/hyprland.lua"
+    grep -qF 'dofile(config_dir .. "equator.lua")' "$f"
+    grep -qF 'hl.layout.register("equator"' "$f"
+    grep -qF 'general = { layout = "equator" }' "$f"
+    grep -qP '^config/hypr/equator\.lua\t~/\.config/hypr/equator\.lua\tcopy\tany$' "$AUSPEX_REPO/manifest/user.tsv"
 }

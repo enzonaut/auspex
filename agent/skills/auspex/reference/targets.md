@@ -13,9 +13,13 @@ Change the source in the repo, never the target.
 | `~/.local/share/applications/auspex-agent.desktop` | `config/applications/auspex-agent.desktop` | copy | kde |
 | `~/.config/systemd/user/auspex-update-check.service` | `systemd/user/auspex-update-check.service` | copy | any |
 | `~/.config/systemd/user/auspex-update-check.timer` | `systemd/user/auspex-update-check.timer` | copy | any |
+| `~/.config/systemd/user/herdr-desktop.service` | `systemd/user/herdr-desktop.service` | copy | any |
 | `~/.config/hypr/hyprland.lua` | `config/hypr/hyprland.lua` | copy | hyprland |
 | `~/.config/hypr/agent-binds.lua` | `config/hypr/agent-binds.lua` | copy | hyprland |
+| `~/.config/hypr/equator.lua` | `config/hypr/equator.lua` | copy | any |
+| `~/.config/hypr/keys.txt` | `config/hypr/keys.txt` | copy | any |
 | `~/.config/hypr/hypridle.conf` | `config/hypr/hypridle.conf` | copy | hyprland |
+| `~/.icons/default/index.theme` | `config/icons/default/index.theme` | copy | hyprland |
 | `~/.config/hypr/hyprlock.conf` | `templates/hypr/hyprlock.conf.tpl` | render | hyprland |
 | `~/.config/waybar/config.jsonc` | `config/waybar/config.jsonc` | copy | hyprland |
 | `~/.config/mako/config` | `templates/mako/config.tpl` | render | hyprland |
@@ -35,3 +39,6 @@ Change the source in the repo, never the target.
 | `~/.config/herdr-app/layouts/avgvr.json` | `config/herdr-app/layouts/avgvr.json` | copy | any |
 | `~/.config/herdr-app/mods/avgvr-spaces/main.js` | `config/herdr-app/mods/avgvr-spaces/main.js` | copy | any |
 | `~/.config/herdr-app/mods/avgvr-spaces/mod.json` | `config/herdr-app/mods/avgvr-spaces/mod.json` | copy | any |
+| `~/.config/herdr-app/mods/auspex-keys/keys-data.js` | `config/herdr-app/mods/auspex-keys/keys-data.js` | copy | any |
+| `~/.config/herdr-app/mods/auspex-keys/main.js` | `config/herdr-app/mods/auspex-keys/main.js` | copy | any |
+| `~/.config/herdr-app/mods/auspex-keys/mod.json` | `config/herdr-app/mods/auspex-keys/mod.json` | copy | any |
