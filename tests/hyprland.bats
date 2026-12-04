@@ -251,6 +251,25 @@ bind_body() {
         "$AUSPEX_REPO/config/hypr/hyprland.lua"
 }
 
+@test "check hyprland-rules fails when the layout is a bare Lua layout name" {
+    hypr_repo_copy
+    run auspex check hyprland-rules
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"ok   layout lua:equator is registered"* ]]
+    sed -i 's/layout = "lua:equator"/layout = "equator"/' "$AUSPEX/config/hypr/hyprland.lua"
+    run auspex check hyprland-rules
+    [ "$status" -eq 1 ]
+    [[ "$output" == *'FAIL layout "equator": Hyprland gives dwindle'* ]]
+}
+
+@test "check hyprland-rules fails when the lua layout is not registered" {
+    hypr_repo_copy
+    sed -i 's/layout = "lua:equator"/layout = "lua:other"/' "$AUSPEX/config/hypr/hyprland.lua"
+    run auspex check hyprland-rules
+    [ "$status" -eq 1 ]
+    [[ "$output" == *'FAIL layout lua:other: no hl.layout.register("other")'* ]]
+}
+
 @test "check hyprland-rules fails when the start hook does not start the unit" {
     hypr_repo_copy
     sed -i '/systemctl --user start herdr-desktop.service")$/d' "$AUSPEX/config/hypr/hyprland.lua"
@@ -458,6 +477,6 @@ for _, b in ipairs(boxes) do print(b.x .. "," .. b.y .. "," .. b.w .. "," .. b.h
     f="$AUSPEX_REPO/config/hypr/hyprland.lua"
     grep -qF 'dofile(config_dir .. "equator.lua")' "$f"
     grep -qF 'hl.layout.register("equator"' "$f"
-    grep -qF 'general = { layout = "equator" }' "$f"
+    grep -qF 'general = { layout = "lua:equator" }' "$f"
     grep -qP '^config/hypr/equator\.lua\t~/\.config/hypr/equator\.lua\tcopy\tany$' "$AUSPEX_REPO/manifest/user.tsv"
 }

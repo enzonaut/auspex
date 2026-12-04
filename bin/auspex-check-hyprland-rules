@@ -93,6 +93,25 @@ if workspace_rule 1 | grep -qE 'gaps_(in|out) = 0|border_size = 0'; then
     fail=1
 fi
 
+layout="$(grep -oP '^hl\.config\(\{ general = \{ layout = "\K[^"]+' "$config" | tail -n 1 || true)"
+case "$layout" in
+    dwindle | master | scrolling | monocle)
+        printf 'ok   layout is the built-in %s\n' "$layout"
+        ;;
+    lua:*)
+        if grep -qF "hl.layout.register(\"${layout#lua:}\"" "$config"; then
+            printf 'ok   layout %s is registered\n' "$layout"
+        else
+            printf 'FAIL layout %s: no hl.layout.register("%s")\n' "$layout" "${layout#lua:}"
+            fail=1
+        fi
+        ;;
+    *)
+        printf 'FAIL layout "%s": Hyprland gives dwindle. Name a Lua layout "lua:<name>"\n' "$layout"
+        fail=1
+        ;;
+esac
+
 if grep -qE '^hl\.on\("window\.(open|move_to_workspace)"' "$config"; then
     printf 'FAIL window hook: a window.open or window.move_to_workspace hook moves windows\n'
     fail=1
