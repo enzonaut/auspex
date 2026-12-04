@@ -4,12 +4,10 @@ load test_helper
 
 HYPR_LUA="$AUSPEX_REPO/config/hypr/hyprland.lua"
 
-# Prints the first line number that has the fixed string $2 in file $1.
 first_line() {
     grep -nF -m1 -- "$2" "$1" | cut -d: -f1
 }
 
-# Passes when the config.reloaded hook in file $1 is above the first dofile( and kicks the heal.
 assert_reload_hook() {
     local file=$1 hook dofile
     hook=$(first_line "$file" 'hl.on("config.reloaded"')

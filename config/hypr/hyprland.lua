@@ -51,8 +51,6 @@ hl.on("hyprland.shutdown", function()
   hl.exec_cmd("systemctl --user stop herdr-desktop.service")
 end)
 
--- Self-heal: ask auspex to check the config after each reload, also after a hand edit.
--- This must stay before the first dofile, so that a failed dofile does not stop it.
 hl.on("config.reloaded", function()
   hl.exec_cmd(os.getenv("HOME") .. "/.local/bin/auspex heal kick hypr-reload")
 end)
