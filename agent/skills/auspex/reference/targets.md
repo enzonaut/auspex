@@ -13,6 +13,7 @@ Change the source in the repo, never the target.
 | `~/.local/share/applications/auspex-agent.desktop` | `config/applications/auspex-agent.desktop` | copy | kde |
 | `~/.config/systemd/user/auspex-update-check.service` | `systemd/user/auspex-update-check.service` | copy | any |
 | `~/.config/systemd/user/auspex-update-check.timer` | `systemd/user/auspex-update-check.timer` | copy | any |
+| `~/.config/systemd/user/herdr-desktop.service` | `systemd/user/herdr-desktop.service` | copy | any |
 | `~/.config/hypr/hyprland.lua` | `config/hypr/hyprland.lua` | copy | hyprland |
 | `~/.config/hypr/agent-binds.lua` | `config/hypr/agent-binds.lua` | copy | hyprland |
 | `~/.config/hypr/hypridle.conf` | `config/hypr/hypridle.conf` | copy | hyprland |

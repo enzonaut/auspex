@@ -1,0 +1,15 @@
+[Unit]
+Description=herdr app as the auspex Hyprland home screen
+# No WantedBy and no PartOf: only hyprland.lua starts and stops this unit.
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+# Run only inside Hyprland, and only when its Wayland socket exists.
+ExecCondition=/bin/sh -c 'test -n "$HYPRLAND_INSTANCE_SIGNATURE" && test -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"'
+ExecStart=%h/.local/bin/herdr-app
+Restart=always
+RestartSec=1
+# The herdr app is a GUI; it does not own the terminals. Stop it quickly.
+TimeoutStopSec=5
