@@ -142,6 +142,25 @@ hypr_repo_copy() {
     [ "$status" -eq 0 ]
 }
 
+@test "check kde-untouched passes keys.txt and fails kglobalshortcutsrc and kwinrc" {
+    make_repo_copy
+    mkdir -p "$AUSPEX/manifest"
+    printf '%s\n' \
+        $'config/kde/agent-shortcuts.ini\t~/.config/kglobalshortcutsrc\tmerge:kglobalshortcuts\tkde' \
+        $'config/applications/auspex-agent.desktop\t~/.local/share/applications/auspex-agent.desktop\tcopy\tkde' \
+        $'config/hypr/keys.txt\t~/.config/hypr/keys.txt\tcopy\tany' >"$AUSPEX/manifest/user.tsv"
+    run auspex check kde-untouched
+    [ "$status" -eq 0 ]
+    cp "$AUSPEX/manifest/user.tsv" "$TEST_TMP/base.tsv"
+    for tgt in kglobalshortcutsrc kwinrc; do
+        cp "$TEST_TMP/base.tsv" "$AUSPEX/manifest/user.tsv"
+        printf 'config/x\t~/.config/%s\tcopy\tany\n' "$tgt" >>"$AUSPEX/manifest/user.tsv"
+        run auspex check kde-untouched
+        [ "$status" -ne 0 ]
+        [[ "$output" == *"FAIL manifest line 4: ~/.config/$tgt touches a KDE file ($tgt)"* ]]
+    done
+}
+
 render_hypr() {
     source "$AUSPEX_REPO/lib/common.sh"
     AUSPEX="$AUSPEX_REPO" auspex_render "$AUSPEX_REPO/themes/avgvr/colors.toml" \
