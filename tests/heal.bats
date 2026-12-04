@@ -651,8 +651,7 @@ log_count() {
 }
 
 heal_at() {
-    AUSPEX_HEAL_NOW=$((1800000000 + $1 * 60)) run auspex heal run
-    [ "$status" -eq 0 ]
+    AUSPEX_HEAL_NOW=$((1800000000 + $1 * 60)) auspex heal run >/dev/null
 }
 
 hypr_fault_json() {
@@ -727,4 +726,63 @@ hypr_fault_json() {
     [ "$(count_calls auspex-agent)" -eq 1 ]
     grep -qF 'Also seen' "$(heal_dir)/$run_dir/report.md"
     grep -qF 'herdr-desktop.service' "$(heal_dir)/$run_dir/report.md"
+}
+
+@test "own kick: an apply line for a generation the agent made gives no 2nd pass" {
+    hypr_fault
+    git_repo
+    mkdir -p "$AUSPEX_STATE/generations/0004"
+    echo 5 >"$STUB/agent-makes-gen"
+    heal_at 0
+    [ "$(count_calls auspex-agent)" -eq 1 ]
+    [ ! -e "$(heal_dir)/$run_dir-2" ]
+    [ "$(count_calls auspex-check-system-steps)" -eq 1 ]
+    refute_grep 'apply:5' "$(heal_dir)/triggers"
+}
+
+@test "own kick: an apply line for another generation stays and gives 1 more pass" {
+    hypr_fault
+    git_repo
+    mkdir -p "$AUSPEX_STATE/generations/0004"
+    echo 5 >"$STUB/agent-makes-gen"
+    mkdir -p "$(heal_dir)"
+    printf 'x\tapply:4\n' >"$(heal_dir)/triggers.later"
+    # shellcheck disable=SC2016 # the stub expands $AUSPEX_STATE
+    stub_system_steps_script 'cat "$AUSPEX_STATE/heal/triggers.later" >>"$AUSPEX_STATE/heal/triggers" 2>/dev/null; rm -f "$AUSPEX_STATE/heal/triggers.later"; echo ok'
+    heal_at 0
+    [ -d "$(heal_dir)/$run_dir-2" ]
+    grep -qxP 'x\tapply:4' "$(heal_dir)/$run_dir-2/triggers"
+    refute_grep 'apply:5' "$(heal_dir)/$run_dir-2/triggers"
+}
+
+@test "extra pass: a hypr-reload line written during the run gives exactly 1 more pass" {
+    one_instance sigA $$
+    # shellcheck disable=SC2016 # the stub expands $AUSPEX_STATE
+    stub_system_steps_script 'printf "x\thypr-reload\n" >>"$AUSPEX_STATE/heal/triggers"; echo "FAIL 020-b: bad"; exit 1'
+    heal_at 0
+    [ "$(count_calls auspex-check-system-steps)" -eq 2 ]
+    grep -qxP 'x\thypr-reload' "$(heal_dir)/$run_dir-2/triggers"
+    [ "$(grep -cP "\t$run_dir-2\t" "$(heal_dir)/heal.log")" -eq 1 ]
+}
+
+@test "recursion: with AUSPEX_HEAL_RUN set, heal run exits 0 and calls no agent" {
+    hypr_fault
+    git_repo
+    AUSPEX_HEAL_RUN=x run auspex heal run
+    [ "$status" -eq 0 ]
+    [ "$(count_calls auspex-agent)" -eq 0 ]
+    [ "$(count_calls auspex-check-system-steps)" -eq 0 ]
+}
+
+@test "fixed comes back: fixed at t=0, back at t=60 gives 1 failed attempt" {
+    hypr_fault
+    git_repo
+    touch "$STUB/agent-clears"
+    heal_at 0
+    [ "$(jq -r .state "$(heal_dir)"/faults/*.json)" = fixed ]
+    rm -f "$STUB/agent-clears"
+    hypr_fault
+    heal_at 60
+    json="$(hypr_fault_json)"
+    [ "$(jq '[.attempts[] | select(.outcome == "came back")] | length' <<<"$json")" -eq 1 ]
 }

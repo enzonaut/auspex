@@ -203,8 +203,36 @@ heal_prune() {
         ! -newermt "@$limit" -exec rm -rf {} + 2>/dev/null || true
 }
 
+# The generations that the agent of this run made (own kicks, spec 6 item 4).
+HEAL_OWN_GENS=()
+
+heal_newest_gen() {
+    auspex_gen_list | tail -n 1
+}
+
+# heal_drop_own_kicks <file>: remove each apply:<n> and undo:<n> line where
+# <n> is a generation that the agent of this run made.
 heal_drop_own_kicks() {
-    :
+    local file="$1" tmp
+    ((${#HEAL_OWN_GENS[@]})) && [[ -s "$file" ]] || return 0
+    tmp="$(mktemp "$file.XXXXXX")" || return 0
+    awk -F'\t' -v own=" ${HEAL_OWN_GENS[*]} " '
+        { n = $2; if (sub(/^(apply|undo):/, "", n) && n ~ /^[0-9]+$/ && index(own, " " (n + 0) " ")) next; print }
+    ' "$file" >"$tmp" && mv "$tmp" "$file"
+}
+
+# heal_new_triggers: true when heal/triggers has a line that is not an own
+# kick. The own kicks are removed from the file.
+heal_new_triggers() {
+    local f tmp
+    f="$(heal_state_dir)/triggers"
+    [[ -s "$f" ]] || return 1
+    tmp="$(mktemp "$f.XXXXXX")" || return 1
+    mv "$f" "$tmp" || return 1
+    heal_drop_own_kicks "$tmp"
+    cat "$tmp" >>"$f"
+    rm -f "$tmp"
+    [[ -s "$f" ]]
 }
 
 heal_fault_file() {
@@ -411,11 +439,16 @@ heal_write_input() {
 }
 
 heal_call_agent() {
-    local run="$1" rundir="$2" line="$3" id class outcome rc=0 text
+    local run="$1" rundir="$2" line="$3" id class outcome rc=0 text before after n
     IFS=$'\t' read -r id class _ <<<"$line"
+    before="$(heal_newest_gen)"
     AUSPEX_HEAL_RUN="$run" timeout 15m "$AUSPEX/bin/auspex-agent" --heal \
         --prompt-file "$rundir/$id/input.md" --report "$rundir/$id/agent.md" \
         >"$rundir/$id/agent.out" 2>&1 || rc=$?
+    after="$(heal_newest_gen)"
+    for ((n = ${before:-0} + 1; n <= ${after:-0}; n++)); do
+        HEAL_OWN_GENS+=("$n")
+    done
     if ((rc != 0)); then
         outcome="failed (exit $rc)"
     elif heal_still "$id" "$class"; then
@@ -572,6 +605,8 @@ heal_pass() {
 
 heal_run() {
     local dir lockfd run
+    # No recursion: the agent of a heal run never starts a heal run.
+    [[ -z "${AUSPEX_HEAL_RUN:-}" ]] || return 0
     heal_gate >/dev/null || return 0
     dir="$(heal_state_dir)"
     mkdir -p "$dir" || return 0
@@ -581,6 +616,8 @@ heal_run() {
     heal_prune "$dir"
     run="$(date -u -d "@$(heal_now)" +%Y%m%dT%H%M%SZ)"
     heal_pass "$run" 1 || return 0
-    [[ -s "$dir/triggers" ]] || return 0
+    # At most 1 extra pass, for a new trigger that is not an own kick.
+    heal_new_triggers || return 0
     heal_pass "$run-2" 0 || return 0
+    heal_new_triggers || true
 }

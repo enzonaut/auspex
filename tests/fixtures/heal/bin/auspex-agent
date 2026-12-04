@@ -21,5 +21,10 @@ if [[ -n "$report" ]]; then
 else
     printf '%s\n' "$out"
 fi
+if [[ -f "$stub/agent-makes-gen" ]]; then
+    n="$(cat "$stub/agent-makes-gen")"
+    mkdir -p "$AUSPEX_STATE/generations/$(printf '%04d' "$n")" "$AUSPEX_STATE/heal"
+    printf 'x\tapply:%s\n' "$n" >>"$AUSPEX_STATE/heal/triggers"
+fi
 [[ -f "$stub/agent-clears" ]] && rm -f "$stub/configerrors.json" "$stub/is-failed/"*
 exit 0
