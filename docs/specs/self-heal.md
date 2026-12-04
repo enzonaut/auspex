@@ -6,6 +6,16 @@
 - Base specs: docs/specs/herdr-desktop.md (format, herdr-desktop.service), the apply/undo generation model in lib/common.sh
 - Machine facts date: 2026-12-03
 
+## Committee changes (2026-12-03)
+
+A judge committee approved this spec with changes (3 of 3 votes: B). This revision applies the 3 changes that 2 or more judges listed:
+
+1. **Commit and revert.** `auspex apply` refuses uncommitted manifest source paths (`auspex_git_check` in `lib/common.sh`). So the heal agent now commits only the files it changed, with the message `heal <fault id>`, and never pushes. A run does not start the agent when the operator has uncommitted changes in manifest source paths. A failed fix is undone, its commits are reverted, and its diff is saved to `agent.patch`. Sections 7.3, 9.2, 9.3, 11, 12, 18.
+2. **Narrow agent permissions.** The agent cannot edit the code that apply runs or deploys (`claude/**`, `hooks/**`, `bin/**`, `lib/**`, `agent/**`, `.claude/**`, `systemd/user/auspex-heal*`). `hyprctl` is limited to `configerrors`, `reload` and `instances`. `auspex apply --force` and `--adopt` are denied. Section 9.2.
+3. **apply-drift is notify-only.** A hand edit or a changed hash of a target gives state `hand-edit`, 1 notification and no agent. Only a missing target goes to the agent. Sections 4.3, 7.2, 12.
+
+Notes that 1 judge each gave are in the **Verify at build** lines (sections 4.1, 6, 7.2, 9.2, 10) and in Open questions 6 to 10. They do not change the design.
+
 ## 0. Terms
 
 - **Fault**: a problem that a probe finds. Each fault has a class, a subject and a text.
@@ -94,13 +104,14 @@ These facts drive the design. The build must verify each one again.
 |---|---|---|---|---|
 | `hypr-config` | `hyprctl -i <sig> -j configerrors` | the array has a non-empty string | the file named in the error, else `hyprland.lua` | user |
 | `unit-failed` | `systemctl --user is-failed <unit>` for each unit in the auspex unit list | the state is `failed` | the unit name | user |
-| `apply-drift` | compare each copy/render target in `targets.tsv` with the latest generation (sha256) | a managed target is missing or its hash differs from the generation and git has no change for it | the target path | user |
+| `apply-drift` | compare each copy/render target in `targets.tsv` with the latest generation (sha256) | a managed target is missing (`missing`), or its hash differs from the generation (`hand-edit`) | the target path | user |
 | `system-step` | `bin/auspex-check-system-steps` | it exits with a fail | the step name | system |
 
 ### 4.1 hypr-config
 
 - Find the instance: `hyprctl instances -j`, take the entry with the highest `time`. No entry: the probe gives no fault and the run ends with "no Hyprland instance" (section 14).
 - Normalize the text: remove line and column numbers, so that a move of the error inside the file gives the same fault id.
+- **Verify at build:** a stale Hyprland instance (its pid is not alive) or a failed socket call of `hyprctl -i <sig>` counts as "no Hyprland" (section 14). It is not a `hypr-config` fault.
 
 ### 4.2 unit-failed
 
@@ -111,7 +122,9 @@ These facts drive the design. The build must verify each one again.
 ### 4.3 apply-drift
 
 - This catches a half-written apply, as in the incident: a target that apply did not finish.
-- A target that the operator edited by hand is also drift. The agent must not "repair" it by apply over the hand edit. The prompt (section 9.3) says: if the drift is a hand edit, do not change it; report it.
+- The probe gives the drift a kind in the fault text: `missing` or `hand-edit`.
+- `missing`: the target does not exist. Only this kind goes through 7.1 and 7.3 to the agent.
+- `hand-edit`: the target exists and its hash differs from the generation. The cause can be an operator hand edit or a program that rewrote the file. The run never starts the agent for it. The fault state is `hand-edit`, and the run sends 1 notification (section 12.1). The fault gets no further notification while its state is `hand-edit`. A new notification comes only when the probe no longer finds the fault and later finds it again.
 - **Verify at build:** whether `bin/auspex-check-apply` already does this compare in less than 2 s. If yes, the probe calls it in place of new code.
 
 ### 4.4 system-step
@@ -244,6 +257,7 @@ Nice=10
 4. **Drop own kicks.** A trigger line `apply:<n>` or `undo:<n>` for a generation that this run made is dropped.
 5. **Per-fault state.** `heal/faults/<fault id>.json` holds `first_seen`, `last_seen`, `attempts` (a list of `{time, run, outcome}`), and `state` (`open`, `fixed`, `given-up`, `system`). A fault with an agent attempt in its cooldown is not given to an agent again (section 8).
 6. **Wait for apply.** If `$AUSPEX_STATE/lock` is held (an apply or undo runs now), the run waits up to 60 s for it with `flock -w 60 -s`, then probes. If it is still held, the run exits 0 and the next kick or timer tries again.
+   - **Verify at build:** after the shared `flock -w 60 -s` succeeds, the run releases `$AUSPEX_STATE/lock` at once. It does not hold the lock while it probes or while the agent runs. Otherwise the agent's own `auspex apply` (`flock -n`) fails with "another apply or undo holds ...".
 
 **Accept (R2):** bats starts 3 `auspex heal run` at the same time with a stub `auspex-agent` that sleeps 2 s and counts calls. The count is 1. A second test adds 4 trigger lines of different kinds for 1 fault and checks 1 agent call and 1 report.
 
@@ -261,14 +275,18 @@ Wait 10 s, then probe again. Transient faults clear by themselves, for example a
 |---|---|
 | `hypr-config` | `hyprctl -i <sig> reload`, wait 2 s, probe again. |
 | `unit-failed` | `systemctl --user reset-failed <unit>` then `systemctl --user restart <unit>`, wait 5 s, probe again. Only once per fault per 24 h. |
-| `apply-drift` | none (an apply is a change of files; only the agent does it, with an undo point) |
+| `apply-drift` | none. A `hand-edit` drift stops here: notify only, state `hand-edit` (section 4.3). A `missing` drift goes to 7.3. |
 | `system-step` | none |
+
+**Verify at build:** the run does the `hyprctl reload` remedy at most 1 time per fault id in 24 h, as the `unit-failed` remedy does. The run records the remedy in `heal/faults/<fault id>.json`.
 
 In the incident, step 7.2 alone would have fixed the fault: the files were correct, and only a reload was missing. A fault that a cheap remedy fixes gets a short notification ("auspex reloaded Hyprland: equator.lua error is gone") and a report, but no agent.
 
 ### 7.3 Agent
 
 Only a user-tier fault that persists after 7.1 and 7.2, and that the guard (section 8) allows, starts the heal agent.
+
+Before the agent starts, the run checks the repo: `git -C ~/repos/auspex status --porcelain -- manifest/user.tsv <manifest source paths>`, the same paths as `auspex_git_check` in `lib/common.sh`. If this gives any line, the operator has uncommitted work there. The run does not start the agent. It sends 1 notification (outcome `repo busy`, section 12.1), writes the outcome to `heal.log`, and does not count an attempt. The next run tries again.
 
 **Accept (R7):** bats with a stub `hyprctl` whose `configerrors` gives an error on the first call and `[""]` on the second: no `reload`, no agent call, 1 `transient` line. A stub that clears after `reload`: 1 `reload` call, no agent call, 1 notification. A stub that never clears: 1 agent call.
 
@@ -314,27 +332,40 @@ auspex-agent --heal --prompt-file <input.md> --report <report.md>
 ### 9.2 `claude/heal-settings.json`
 
 Allow:
-- `Read` everywhere. `Edit` and `Write` only on `~/repos/auspex/**`.
+- `Read` everywhere. `Edit` and `Write` only on `~/repos/auspex/**`, less the deny list below.
 - `Bash(auspex apply*)`, `Bash(auspex undo*)`, `Bash(auspex check*)`, `Bash(auspex heal check*)`, `Bash(auspex plan*)`, `Bash(auspex system prepare*)`.
-- `Bash(hyprctl -i *)`, `Bash(hyprctl instances*)`.
+- `Bash(hyprctl -i * configerrors*)`, `Bash(hyprctl -i * -j configerrors*)`, `Bash(hyprctl -i * reload*)`, `Bash(hyprctl instances*)`. No other `hyprctl` form.
 - `Bash(systemctl --user status*)`, `Bash(systemctl --user is-failed*)`, `Bash(systemctl --user restart *)`, `Bash(journalctl --user*)`.
-- `Bash(git -C ~/repos/auspex status*)`, `Bash(git -C ~/repos/auspex diff*)`, `Bash(git -C ~/repos/auspex log*)`.
+- `Bash(git -C ~/repos/auspex status*)`, `Bash(git -C ~/repos/auspex diff*)`, `Bash(git -C ~/repos/auspex log*)`, `Bash(git -C ~/repos/auspex add *)`, `Bash(git -C ~/repos/auspex commit -m "heal *)`.
 
 Deny (in addition to `claude/deny.json`):
 - `Bash(sudo*)`, `Bash(auspex system apply*)`, `Bash(auspex system undo*)`.
-- `Bash(git -C ~/repos/auspex commit*)`, `Bash(git * push*)`.
+- `Bash(auspex apply* --force*)`, `Bash(auspex apply* --adopt*)`.
+- `Bash(hyprctl* dispatch*)`, `Bash(hyprctl* keyword*)`, `Bash(hyprctl* eval*)`.
+- `Bash(git * push*)`, `Bash(git * add -A*)`, `Bash(git * add .*)`, `Bash(git * add --all*)`, `Bash(git * commit* -a*)`, `Bash(git * commit* --amend*)`, `Bash(git * reset*)`, `Bash(git * checkout*)`, `Bash(git * revert*)`.
 - `Edit` and `Write` on `~/repos/auspex/system/**`, `~/repos/auspex/packages/**` and `~/.config/**`.
+- `Edit` and `Write` on `~/repos/auspex/claude/**`, `~/repos/auspex/hooks/**`, `~/repos/auspex/bin/**`, `~/repos/auspex/lib/**`, `~/repos/auspex/agent/**`, `~/repos/auspex/.claude/**` and `~/repos/auspex/systemd/user/auspex-heal*`.
+
+Why the repo code is denied: `auspex apply` runs the repo hooks and deploys `claude/*.json`. An agent that can edit them can run any code on the next apply, or widen its own permissions. So the agent can change only config that apply deploys, not the code that runs apply or the agent.
 
 `~/.config/**` is denied on purpose. The agent changes the repo, then `auspex apply` writes `~/.config`. So every change has a generation and `auspex undo` reverts it (operator decision 1: "each repair makes an undo point").
 
-The agent does not commit. The repo change stays in the working tree for the operator to see, keep or drop. The report and the notification say this.
+**Commits.** `auspex apply` refuses uncommitted changes in manifest source paths (`auspex_git_check` in `lib/common.sh`). So the agent must commit before it applies:
+- It adds only the files that it changed, by name.
+- It commits with the message `heal <fault id>`.
+- It never pushes, amends, resets or reverts. Only the heal run reverts (section 11).
+- The run starts the agent only when the manifest source paths are clean (section 7.3). So a heal commit never holds operator work.
+
+**Verify at build:** limit `systemctl --user restart` to the auspex unit list (section 4.2), with 1 allow rule per unit, in place of `Bash(systemctl --user restart *)`.
 
 ### 9.3 `agent/heal-prompt.md` (fixed part, summary)
 
 The prompt tells the agent:
 - You are auspex self-heal. 1 fault is in the input. Fix only that fault.
-- Change files only in `~/repos/auspex`, then run `auspex apply --reason "heal <fault id>"`. Make the smallest change.
-- Before you change a file, look at `git status`. If the fault comes from an uncommitted hand edit by the operator, do not change that edit. Write "hand edit, not changed" and stop.
+- Change files only in `~/repos/auspex`. Make the smallest change. Do not edit `claude/`, `hooks/`, `bin/`, `lib/`, `agent/`, `.claude/` or the `auspex-heal` units; if the fix needs them, write `RESULT: not-fixed` and say why.
+- Commit only the files you changed: `git -C ~/repos/auspex add <file>...`, then `git -C ~/repos/auspex commit -m "heal <fault id>"`. Never push.
+- Then run `auspex apply --reason "heal <fault id>"`. Never pass `--force` or `--adopt`.
+- If the fault comes from an operator hand edit, do not change that edit. Write "hand edit, not changed" and stop.
 - Never run sudo. If the fault needs a system step, run `auspex system prepare <step>` and stop.
 - At the end, run `auspex heal check` and write the result.
 - The last lines of your output are `RESULT: fixed|not-fixed|system|hand-edit` and `CHANGED: <file list or none>`.
@@ -349,7 +380,7 @@ For a `system-step` fault, or when the agent ends with `RESULT: system`:
 `lib/system-steps.sh` already stops `auspex system apply` when `AUSPEX_ACTOR=agent`, so a mistake in the settings file still cannot run sudo.
 
 **Accept (R9, R10):**
-- `bin/auspex-check-heal` checks that `heal-settings.json` denies `Bash(sudo*)` and `Bash(auspex system apply*)`, and that `Edit`/`Write` are allowed only under `~/repos/auspex/**`.
+- `bin/auspex-check-heal` checks that `heal-settings.json` denies `Bash(sudo*)`, `Bash(auspex system apply*)`, `--force`, `--adopt`, `git push` and the `hyprctl` `dispatch`, `keyword` and `eval` forms. It checks that `Edit`/`Write` are allowed only under `~/repos/auspex/**`, and denied on `claude/**`, `hooks/**`, `bin/**`, `lib/**`, `agent/**`, `.claude/**` and `systemd/user/auspex-heal*`. It checks that no allow rule matches `hyprctl -i *` with no subcommand.
 - bats checks that `auspex-agent --heal --dry-run` prints a `claude -p --settings .../heal-settings.json` line, with no `--disallowedTools`, and with `AUSPEX_ACTOR=agent`.
 - bats with a `system-step` fault checks that a stub `auspex-system-prepare` is called, the agent is not, and the notification text has "auspex system apply".
 
@@ -362,26 +393,31 @@ After the agent exits, the heal run (not the agent) runs the same probe again, a
 
 The agent's `RESULT:` line goes in the report, but the run does not trust it. Only the probe decides.
 
+**Verify at build:** "fixed" also needs no new failure of `auspex check --no-display`. The run runs it before and after the attempt, and a check that passed before and fails after makes the outcome `not-fixed`. Measure its time; if it is too slow for each run, record that in the build report.
+
 **Accept (R11):** bats with a stub agent that prints `RESULT: fixed` but leaves the stub fault in place: the outcome is `not-fixed`. A stub agent that clears the fault and adds a new `unit-failed` fault: the outcome is `not-fixed`.
 
 ## 11. On a failed fix (answers brief question 5)
 
-**Decision: undo the heal generations of this attempt, then notify.**
+**Decision: undo the heal generations and revert the heal commits of this attempt, then notify.**
 
-- The run reads the generation number before and after the agent. If the agent made heal generations (actor `agent`, reason starts with `heal <fault id>`) and the fix failed, the run runs `auspex undo --to <number before>`.
-- It does not undo a generation that the agent did not make. If the operator applied during the attempt, the run does no undo and the notification says so.
-- The repo working-tree changes of the agent stay. They are not applied. `git diff` shows them, and the report lists them.
+- The run reads the generation number and the repo `HEAD` before and after the agent.
+- If the agent made heal generations (actor `agent`, reason starts with `heal <fault id>`) and the fix failed, the run runs `auspex undo --to <number before>`.
+- The run saves the agent diff (`git diff <HEAD before> HEAD`, plus any uncommitted change the agent left) to `<run ts>/<fault id>/agent.patch`.
+- The run then runs `git revert --no-edit` on each heal commit of this attempt (message `heal <fault id>`, after `<HEAD before>`), newest first. It drops any uncommitted change the agent left in the files it changed. So the repo tree is the same as before the attempt, and the next operator `auspex apply` does not deploy the failed change.
+- It does not undo a generation or revert a commit that the agent did not make. If the operator applied or committed during the attempt, the run does no undo and no revert. The notification says "not undone", and the report lists the heal commits for the operator.
+- If `git revert` fails (a conflict), the run runs `git revert --abort`, does not change the tree further, and notifies with "not undone". The patch file is still saved.
 
 Trade-off:
 
 | Option | For | Against |
 |---|---|---|
-| Undo (chosen) | The desktop goes back to the last state that the operator made. A failed fix cannot add a second fault on top of the first. Each next attempt starts from the same place. | A partial fix that helped a little is lost from `~`. The original fault stays until the operator acts. |
+| Undo and revert (chosen) | The desktop and the repo go back to the last state that the operator made. A failed fix cannot add a second fault on top of the first, and the next operator apply cannot deploy it. Each next attempt starts from the same place. | A partial fix that helped a little is lost from `~` and from the tree; only `agent.patch` and the revert commits keep it. The original fault stays until the operator acts. The git log gets 2 commits per failed attempt. |
 | Keep files and notify | A partial fix stays live. The operator can see the agent's change on the desktop. | The desktop is now in a state that nobody chose and nobody tested. A second attempt works on top of the first. The loop guard has to count changes that it did not make. |
 
-The undo choice keeps the rule "an agent change has an undo point" true in a strong form: a failed agent change is already undone. The operator can still bring it back with `auspex apply` from the repo tree.
+The undo choice keeps the rule "an agent change has an undo point" true in a strong form: a failed agent change is already undone. The operator can still bring it back with `git apply <run ts>/<fault id>/agent.patch`, a commit and `auspex apply`.
 
-**Accept (R12):** bats with a stub agent that makes 1 heal generation and does not clear the fault: the run calls `auspex undo --to <n>`, and the last generation is kind `undo`. With an operator generation between the 2 numbers: no undo, and the notification has "not undone".
+**Accept (R12):** bats with a temp git repo and a stub agent that makes 1 heal commit and 1 heal generation and does not clear the fault: the run calls `auspex undo --to <n>`, the last generation is kind `undo`, `git log -1` is a revert of the `heal <fault id>` commit, the tree equals the tree before the attempt, and `agent.patch` holds the agent diff. With an operator generation or an operator commit between the 2 points: no undo, no revert, and the notification has "not undone".
 
 ## 12. Notifications and reports (answers brief question 6)
 
@@ -392,11 +428,13 @@ The undo choice keeps the rule "an agent change has an undo point" true in a str
 | Outcome | Urgency | Text |
 |---|---|---|
 | fixed by cheap remedy | low | `auspex fixed: <what broke>. <what it did>.` |
-| fixed by agent | normal | `auspex fixed: <what broke>. Changed: <files>. Undo: auspex undo` |
-| not fixed, undone | critical | `auspex could not fix: <what broke>. Its change is undone. Report: auspex heal log` |
+| fixed by agent | normal | `auspex fixed: <what broke>. Changed: <files> (commit heal <fault id>). Undo: auspex undo` |
+| not fixed, undone | critical | `auspex could not fix: <what broke>. Its change is undone and reverted. Report: auspex heal log` |
+| not fixed, not undone | critical | `auspex could not fix: <what broke>. Not undone: you changed the repo during the attempt. Report: auspex heal log` |
 | given up | critical | `auspex stopped trying: <what broke>. Report: auspex heal log` |
 | system step | critical | `auspex: system step <step> needs you. Run: auspex system apply <step>` |
-| hand edit | normal | `auspex found an error in your edit of <file>. Not changed. Report: auspex heal log` |
+| hand edit | normal | `auspex: <file> differs from the last apply (hand edit?). Not changed. Report: auspex heal log` |
+| repo busy | normal | `auspex found: <what broke>. Not fixed: the repo has uncommitted changes. Commit them, then auspex heal run` |
 
 `<what broke>` is 1 line, at most 80 characters, from the probe text. If `notify-send` fails, the run writes the text to the journal and goes on.
 
@@ -415,8 +453,9 @@ The undo choice keeps the rule "an agent change has an undo point" true in a str
     probe-before.txt
     <fault id>/input.md      the text given to the agent
     <fault id>/agent.md      the agent output
+    <fault id>/agent.patch   the agent diff, saved before a revert (failed fix only)
     <fault id>/probe-after.txt
-    report.md                the summary: fault, steps, outcome, files changed, generations, undo
+    report.md                the summary: fault, steps, outcome, files changed, commits, generations, undo, revert
 ```
 
 Runs with no fault write 1 line to `heal.log` and no directory. Run directories older than 30 days are removed at the start of a run.
@@ -494,7 +533,11 @@ The stubs in `tests/fixtures/heal/bin`: `hyprctl`, `systemctl`, `journalctl`, `n
 | `auspex-agent --heal --dry-run` command line | R9 |
 | system-step fault calls prepare, never the agent | R10 |
 | agent says fixed but probe still sees the fault: not-fixed | R11 |
-| failed fix undoes only heal generations | R12 |
+| fixed by agent: 1 commit `heal <fault id>` with only the changed files, no push call | R9 |
+| repo with uncommitted manifest source paths: no agent call, 1 `repo busy` notification, no attempt counted | R9 |
+| apply-drift `hand-edit`: no agent call, state `hand-edit`, 1 notification; a second run sends none | R9, R13 |
+| apply-drift `missing`: goes to the agent | R9 |
+| failed fix undoes only heal generations, reverts only heal commits, saves `agent.patch` | R12 |
 | notification text and urgency per outcome | R13 |
 | status and log read the reports | R14 |
 | off, on and `AUSPEX_HEAL=0` | R15 |
@@ -512,7 +555,7 @@ It exits 77 when `bats` or `systemd-analyze` is missing, as `auspex-check-timer`
 ### 17.2 Live tests (on the machine, by the build worker or the operator)
 
 1. **L1:** after `auspex apply`, `systemctl --user list-timers auspex-heal.timer` shows the next run, and `auspex heal status` says "on".
-2. **L2:** add a syntax error to a copy of `equator.lua` in the repo, apply, wait. Expected: a heal run starts (journal), the agent fixes the file in the repo, applies, the banner goes away, 1 notification, `auspex heal log` shows the fault. Then `auspex undo` and `git checkout` restore the test state. Record whether `config.reloaded` fired (Open question 1).
+2. **L2:** add a syntax error to a copy of `equator.lua` in the repo, commit, apply, wait. Expected: a heal run starts (journal), the agent fixes the file in the repo, commits `heal <fault id>`, applies, the banner goes away, 1 notification, `auspex heal log` shows the fault. Then `auspex undo` and `git revert` of the test commits restore the test state. Record whether `config.reloaded` fired (Open question 1).
 3. **L3:** reproduce the incident. From a herdr pane (no `HYPRLAND_INSTANCE_SIGNATURE`), rename `~/.config/hypr/equator.lua` away and back while Hyprland auto-reloads. Expected: the fault is fixed by the `hyprctl reload` cheap remedy, with no agent.
 4. **L4:** `systemctl --user kill --signal=KILL herdr-desktop.service` 6 times in 60 s. Expected: `auspex-heal-kick@herdr-desktop.service.service` runs, and the cheap remedy restarts the unit.
 5. **L5:** log in to KDE Plasma. Wait for the timer. Expected: no notification, 1 "not Hyprland" line in `heal.log`, `auspex-check-kde-untouched` passes.
@@ -522,10 +565,11 @@ It exits 77 when `bats` or `systemd-analyze` is missing, as `auspex-check-timer`
 
 | Risk | Guard |
 |---|---|
-| A heal run breaks apply | It never holds `$AUSPEX_STATE/lock` itself. Apply takes that lock only through the agent's own `auspex apply`. Hooks only kick with `--no-block`. |
+| A heal run breaks apply | It holds `$AUSPEX_STATE/lock` only for the shared `flock -w 60 -s` wait of section 6, and releases it at once after (Open question 6). Apply takes that lock only through the agent's own `auspex apply`. Hooks only kick with `--no-block`. The agent cannot pass `--force` or `--adopt`. |
 | A heal loop: fix, break, fix | Cooldown, 2 attempts per 24 h, a daily cap of 6, undo of failed fixes, and no kick from the heal run's own generations. |
 | The agent locks out the operator (bad binds, bad lock screen) | Every change is a generation; a failed fix is undone at once; `auspex undo` and the TTY still work. The heal agent cannot edit `~/.config` directly or run sudo. |
-| The agent overwrites an operator hand edit | The prompt forbids it; `apply-drift` from a hand edit gives `RESULT: hand-edit`; the repo working tree is never committed or reset by the agent. **Verify at build:** whether `auspex apply` refuses or warns when a target differs from the last generation; if it does not, the prompt rule is the only guard (Open question 3). |
+| The agent overwrites an operator hand edit | `apply-drift` with kind `hand-edit` is notify-only and starts no agent (section 4.3). The agent starts only when the manifest source paths are clean, so it never commits or reverts operator work (section 7.3). The agent cannot reset, check out or revert. The prompt forbids changing a hand edit. **Verify at build:** whether `auspex apply` refuses or warns when a target differs from the last generation; if it does not, a hand edit in `~/.config` that the probe has not yet seen can still be overwritten by the agent's apply (Open question 3). |
+| The agent widens its own power | `Edit`/`Write` are denied on `claude/`, `hooks/`, `bin/`, `lib/`, `agent/`, `.claude/` and the `auspex-heal` units, so it cannot change the code that apply runs or the settings it runs with (section 9.2). `hyprctl` `dispatch`, `keyword` and `eval` are denied. |
 | Self-heal floods the screen | At most 1 notification per outcome; given-up faults notify at most once per 24 h; transient faults are silent. |
 | The timer runs in Plasma | It exits at once (section 14). |
 
@@ -541,6 +585,11 @@ It exits 77 when `bats` or `systemd-analyze` is missing, as `auspex-check-timer`
 
 1. **`config.reloaded` on a failed config.** The Hyprland stubs list `config.reloaded`, but they do not say whether it fires when the config has an error. If it does not fire, a hand edit that breaks the config is found only by the timer (up to 30 min later), not at once. Nearest alternative that keeps the operator's decision: keep the Lua hook (it still fires for a good reload after a hand fix, and for a partial error where the top of the file loads), and add `config.props_refreshed` if build shows that it fires in the error case. The build worker records the result of live test L2.
 2. **Headless means "cannot edit" today.** Operator decision 1 says "the agent starts headless and repairs user-tier files". The current `--headless` mode denies `Edit` and `Write`. This spec keeps `--headless` as it is (the update check must stay read-only) and adds `--heal`: headless (no window, `claude -p`) but with the write profile in 9.2. This is the nearest form of the decision. If the operator wants 1 mode only, the update-check profile must change.
-3. **Hand-edit guard.** Section 4.3 and 18 rely on the prompt to stop the agent from applying over a hand edit. A hard guard needs `auspex apply` to detect a target that changed since the last generation. If apply does not do this, the build should not add it under this spec (it changes apply for all callers); it should be a separate ticket.
+3. **Hand-edit guard.** A hand edit that the probe sees is now notify-only (section 4.3), and the agent starts only on a clean repo (section 7.3). One gap stays: a hand edit in `~/.config` made after the last probe, when the agent then applies for another fault. A hard guard needs `auspex apply` to detect a target that changed since the last generation. If apply does not do this, the build should not add it under this spec (it changes apply for all callers); it should be a separate ticket.
 4. **Base branch.** This spec was written on a branch that is behind main. It does not have `config/hypr/equator.lua` and `systemd/user/herdr-desktop.service` (both from PR #11 on main). The spec refers to them as they are on main. The build must start from a branch that has PR #11.
 5. **Daily cap value.** 6 agent starts per 24 h is a guess at cost and noise. The operator can change it; it is 1 constant in `lib/heal.sh` (`HEAL_MAX_AGENT_STARTS_PER_DAY`).
+6. **Apply lock release (verify at build).** Section 6 waits with `flock -w 60 -s` on `$AUSPEX_STATE/lock`. The run must release that lock at once after the wait, before probes and before the agent. If it holds it, the agent's own `auspex apply` waits on it and fails. Check with a bats test that runs `auspex apply` from the stub agent.
+7. **`auspex check --no-display` in "fixed" (verify at build).** Section 10 adds it as a second condition. Measure how long it takes. If it is too slow for each attempt, run only the parts that cover the changed files, and record the choice.
+8. **`hyprctl reload` limit (verify at build).** The cheap remedy reloads at most 1 time per fault id per 24 h (section 7.2). The count goes in `faults/<id>.json`. Check that a reload loop cannot come from the timer and the Lua hook together.
+9. **`systemctl --user restart` unit list (verify at build).** Section 9.2 allows `restart *`. The build must replace it with 1 allow rule per auspex unit in section 4.2, if the settings matcher supports it. If not, the build records why and keeps the deny list as the guard.
+10. **Stale Hyprland instance (verify at build).** `hyprctl instances -j` can list an instance whose socket is gone. A stale instance, or a socket call that fails, counts as "no Hyprland" (section 4.1): no fault, no remedy, no agent.
