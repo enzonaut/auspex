@@ -8,8 +8,6 @@ setup() {
     FIXTURES="$BATS_TEST_DIRNAME/fixtures/commands"
 }
 
-# add_fixture <fixture>: install tests/fixtures/commands/<fixture> as
-# bin/auspex-zz-yy.
 add_fixture() {
     cp "$FIXTURES/$1" "$AUSPEX/bin/auspex-zz-yy"
     chmod +x "$AUSPEX/bin/auspex-zz-yy"

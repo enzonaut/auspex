@@ -40,7 +40,6 @@ md_cell() {
     printf '%s' "${s//|/\\|}"
 }
 
-# effect_cell <file>: print the effect, with " (prompt)" for a prompt command.
 effect_cell() {
     local effect
     effect="$(auspex_header "$1" effect || true)"
@@ -68,7 +67,6 @@ print_markdown() {
     done < <(command_files)
 }
 
-# json_item <file>: print 1 JSON object for the command, built by jq.
 json_item() {
     local f="$1"
     jq -n \
@@ -99,9 +97,6 @@ print_json() {
     done < <(command_files) | jq -s 'sort_by(.name)'
 }
 
-# example_routes <example> <name>: true when the example starts with the
-# command words of bin/<name>. Like the router, it joins words with "-", so
-# "auspex check system-steps" matches auspex-check-system-steps.
 example_routes() {
     local target="$2" joined="" word
     local -a words
@@ -113,8 +108,6 @@ example_routes() {
     [[ "$joined" == "$target" ]]
 }
 
-# check_metadata <file> <name>: print 1 line for each bad example or prompt
-# header. The exit status is the error count.
 check_metadata() {
     local f="$1" name="$2" words example prompt count=0 errors=0
     words="$(auspex_command_words "$f")"
