@@ -14,7 +14,6 @@ STEP_SOURCE="${AUSPEX_READS_DIR:-$AUSPEX_REPO}/system/files/faillock.conf"
 STEP_TARGET="${AUSPEX_FAILLOCK_CONF:-/etc/security/faillock.conf}"
 STEP_BACKUP="${AUSPEX_SYSTEM_STATE:-/var/lib/auspex}/$STEP_NAME.conf.orig"
 
-# Print "key value" for each active line of the wanted file.
 step_wanted() {
     local key value
     [[ -r "$STEP_SOURCE" ]] || {
@@ -29,7 +28,6 @@ step_wanted() {
     done <"$STEP_SOURCE"
 }
 
-# True when the line is an active (not commented) setting of the key.
 step_is_key_line() {
     [[ "$1" =~ ^[[:space:]]*$2[[:space:]]*= ]]
 }
