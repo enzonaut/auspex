@@ -15,7 +15,6 @@ teardown() {
     auspex_test_teardown
 }
 
-# add_prompt_command <name>: add bin/<name>, a level 2 change command with prompt=true.
 add_prompt_command() {
     local name="$1" words="${1#auspex-}"
     cat >"$AUSPEX/bin/$name" <<EOF
@@ -32,7 +31,6 @@ EOF
     chmod +x "$AUSPEX/bin/$name"
 }
 
-# agent_rules <jq filter>: change claude/agent-settings.json in the repo copy.
 agent_rules() {
     jq --indent 2 "$1" "$AGENT" >"$TEST_TMP/agent.json"
     mv "$TEST_TMP/agent.json" "$AGENT"
