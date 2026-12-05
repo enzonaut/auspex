@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# auspex:summary=Test command with no example header
+# auspex:args=[<x>]
+# auspex:level=1
+# auspex:requires-sudo=false
+# auspex:effect=read
+echo "zz yy"

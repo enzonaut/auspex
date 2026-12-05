@@ -3,6 +3,9 @@
 # auspex:args=[--no-display]
 # auspex:level=1
 # auspex:requires-sudo=false
+# auspex:effect=read
+# auspex:example=auspex check
+# auspex:example=auspex check --no-display
 #
 # Contract for bin/auspex-check-<name>:
 #   exit 0   pass

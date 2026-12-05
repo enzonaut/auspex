@@ -172,6 +172,8 @@ hl.window_rule({ match = { class = "^steam$" }, float = true })
 hl.window_rule({ match = { class = "^steam$", title = "^.+$" }, float = true, center = true })
 hl.window_rule({ match = { class = "^steam$", title = "^Steam$" }, tile = true })
 hl.window_rule({ match = { class = "^steam_app_.*" }, idle_inhibit = "fullscreen" })
+-- World of Tanks renders exclusive fullscreen. A tiled window stretches it and breaks hover.
+hl.window_rule({ match = { class = "^steam_app_1407200$", title = "^WoT Client$" }, fullscreen = true })
 hl.window_rule({ match = { class = "^battle\\.net\\.exe$" }, float = true, center = true, size = { 1400, 900 } })
 hl.window_rule({ match = { class = "^battle\\.net\\.exe$", title = "^Battle\\.net$" }, tile = true })
 hl.window_rule({ match = { title = "^(Battle\\.net Login|Blizzard Battle\\.net)$" }, float = true, center = true })

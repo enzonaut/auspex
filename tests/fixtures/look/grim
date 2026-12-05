@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$CALLS/grim"
+if [[ -n "${GRIM_FAIL:-}" ]]; then
+    echo "grim: failed to create screencopy" >&2
+    exit 1
+fi
+[[ -n "${GRIM_NOFILE:-}" ]] && exit 0
+printf '\x89PNG\r\n\x1a\n' >"${!#}"

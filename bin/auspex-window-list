@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# auspex:summary=List the open windows with their address, workspace, monitor, class and title (Hyprland)
+# auspex:args=[--json]
+# auspex:level=1
+# auspex:requires-sudo=false
+# auspex:effect=read
+# auspex:example=auspex window list
+# auspex:example=auspex window list --json
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=../lib/common.sh
+source "${AUSPEX:-$(dirname "$(readlink -f "$0")")/..}/lib/common.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib/desktop.sh
+source "${AUSPEX:-$(dirname "$(readlink -f "$0")")/..}/lib/desktop.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib/desktop-hypr.sh
+source "${AUSPEX:-$(dirname "$(readlink -f "$0")")/..}/lib/desktop-hypr.sh"
+
+desktop_init "$@"
+((${#DESKTOP_ARGS[@]} == 0)) || desktop_usage
+
+windows="$(hypr_windows)" || exit $?
+desktop_json_or_table "$windows" $'ADDRESS\tFOCUSED\tWORKSPACE\tMONITOR\tCLASS\tTITLE' \
+    "$HYPR_YESNO $HYPR_ROW | @tsv"

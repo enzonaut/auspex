@@ -3,6 +3,8 @@
 # auspex:args=[--dry-run]
 # auspex:level=3
 # auspex:requires-sudo=false
+# auspex:effect=change
+# auspex:example=auspex update check --dry-run
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=../lib/common.sh
 source "${AUSPEX:-$(dirname "$(readlink -f "$0")")/..}/lib/common.sh"

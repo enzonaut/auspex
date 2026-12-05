@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# auspex:summary=List the monitors with their mode, scale, position, focus and VRR (Hyprland)
+# auspex:args=[--json]
+# auspex:level=1
+# auspex:requires-sudo=false
+# auspex:effect=read
+# auspex:example=auspex display list
+# auspex:example=auspex display list --json
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=../lib/common.sh
+source "${AUSPEX:-$(dirname "$(readlink -f "$0")")/..}/lib/common.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib/desktop.sh
+source "${AUSPEX:-$(dirname "$(readlink -f "$0")")/..}/lib/desktop.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib/desktop-hypr.sh
+source "${AUSPEX:-$(dirname "$(readlink -f "$0")")/..}/lib/desktop-hypr.sh"
+
+desktop_init "$@"
+((${#DESKTOP_ARGS[@]} == 0)) || desktop_usage
+
+monitors="$(hypr_monitors)" || exit $?
+# shellcheck disable=SC2016 # The $c names are jq variables.
+desktop_json_or_table "$monitors" $'NAME\tMODE\tSCALE\tPOSITION\tFOCUSED\tVRR\tDESCRIPTION' \
+    "$HYPR_YESNO"' def hz: (. * 100 | round) as $c
+        | "\($c / 100 | floor).\($c % 100 | tostring | if length < 2 then "0" + . else . end)";
+    [.name,
+        (if .disabled then "disabled" else "\(.width)x\(.height)@\(.refresh | hz)" end),
+        (.scale | tostring), "\(.x),\(.y)", (.focused | yesno), (.vrr | yesno),
+        .description] | @tsv'

@@ -3,6 +3,9 @@
 # auspex:args=[--dry-run]
 # auspex:level=2
 # auspex:requires-sudo=false
+# auspex:effect=change
+# auspex:example=auspex theme build --dry-run
+# auspex:example=auspex theme build
 #
 # Reads only the repo files in INPUTS. Uses no network and no sudo.
 # It builds every output in a temp folder, then prints 1 line per output:

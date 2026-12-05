@@ -3,6 +3,9 @@
 # auspex:args=[--here | --window | --headless | --heal --prompt-file <file>] [--prompt <text>] [--cwd <dir>] [--report <file>] [--dry-run]
 # auspex:level=3
 # auspex:requires-sudo=false
+# auspex:effect=change
+# auspex:example=auspex agent --window
+# auspex:example=auspex agent --headless --prompt "check the theme" --dry-run
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=../lib/common.sh
 source "${AUSPEX:-$(dirname "$(readlink -f "$0")")/..}/lib/common.sh"

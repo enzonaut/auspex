@@ -1,0 +1,15 @@
+{
+  "address": "0x55d0000a1000",
+  "mapped": true,
+  "hidden": false,
+  "at": [0, 0],
+  "size": [2560, 2160],
+  "workspace": {"address": "1", "id": 1, "type": "normal", "name": "1"},
+  "floating": false,
+  "monitor": 0,
+  "class": "herdr-app",
+  "title": "Herdr",
+  "pid": 3443,
+  "fullscreen": 0,
+  "focusHistoryID": 0
+}

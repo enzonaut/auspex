@@ -90,15 +90,18 @@ make_repo_copy() {
     export PATH="$FAKES:$AUSPEX/bin:$PATH"
 }
 
-# add_command <name> [<level>] [<body>]: add bin/<name> with all 4 headers.
+# add_command <name> [<level>] [<body>]: add bin/<name> with all 6 headers.
 add_command() {
     local name="$1" level="${2:-1}" body="${3:-echo \"$1 \$*\"}"
+    local words="${name#auspex-}"
     cat >"$AUSPEX/bin/$name" <<EOF
 #!/usr/bin/env bash
 # auspex:summary=Test command $name
 # auspex:args=[<x>]
 # auspex:level=$level
 # auspex:requires-sudo=false
+# auspex:effect=read
+# auspex:example=auspex ${words//-/ }
 $body
 EOF
     chmod +x "$AUSPEX/bin/$name"

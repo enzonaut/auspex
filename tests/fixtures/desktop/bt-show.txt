@@ -1,0 +1,5 @@
+Controller 60:45:2E:16:3F:D1 (public)
+	Name: executor
+	Powered: yes
+	PowerState: on
+	Pairable: yes

@@ -1,0 +1,3 @@
+eno2:ethernet:connected:Wired connection 1
+wlp0s20f3:wifi:connected:Cafe\:Guest
+tun0:tun:unmanaged:

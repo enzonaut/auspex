@@ -1,0 +1,4 @@
+ :Low Net:30:WPA2
+*:Home:72:WPA2
+ ::64:WPA3
+ :Open Net:50:

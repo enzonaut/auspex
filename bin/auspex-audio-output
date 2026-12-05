@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# auspex:summary=Set the default audio output by id, node name or part of its description
+# auspex:args=<id>|<name> [--json]
+# auspex:level=2
+# auspex:requires-sudo=false
+# auspex:effect=change
+# auspex:prompt=true
+# auspex:example=auspex audio output 57
+# auspex:example=auspex audio output headphones
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=../lib/common.sh
+source "${AUSPEX:-$(dirname "$(readlink -f "$0")")/..}/lib/common.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib/desktop.sh
+source "${AUSPEX:-$(dirname "$(readlink -f "$0")")/..}/lib/desktop.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib/desktop-audio.sh
+source "${AUSPEX:-$(dirname "$(readlink -f "$0")")/..}/lib/desktop-audio.sh"
+
+desktop_init "$@"
+((${#DESKTOP_ARGS[@]} == 1)) || desktop_usage
+selector="${DESKTOP_ARGS[0]}"
+
+sinks="$(audio_sinks)" || exit $?
+matches="$(audio_match "$selector" "$sinks")"
+[[ "$(desktop_jq length <<<"$matches")" == 1 ]] ||
+    desktop_match_fail "$selector" "$matches" '"\(.id)  \(.description) (\(.name))"'
+
+sink="$(desktop_jq -c '.[0] | .default = true' <<<"$matches")"
+desktop_run wpctl set-default "$(desktop_jq -r .id <<<"$sink")" >/dev/null
+desktop_json_or_text "$sink" '"default output: \(.description) (\(.id))"'

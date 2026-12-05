@@ -27,6 +27,15 @@ the operator applies.
 6. If `auspex check skill` fails after a change to the repo layout, update the
    skill in the same commit.
 
+## Desktop actions
+
+- For an everyday action (sound, network, Bluetooth, monitors, windows,
+  processes, a screenshot), use the `auspex` desktop commands. They do not
+  change repo files. `reference/requests.md` maps requests to commands.
+- Read commands run with no prompt. Change commands ask the operator.
+- Use `--json` to parse output. Pass a window `address:` from `auspex window list --json`.
+- A command that exits 4 works only on Hyprland. On KDE, say so. Do not try another tool.
+
 ## Workflow for a user-tier change
 
 1. `auspex facts` to learn the session (`hyprland` or `kde`) and the state.
@@ -88,6 +97,7 @@ the operator applies.
 
 | File | Content |
 |---|---|
+| `reference/requests.md` | Plain requests mapped to a command or a repo file. Read it first for an everyday desktop action. |
 | `reference/layout.md` | The repo folders and the role of each |
 | `reference/commands.md` | Every command, its arguments and level (generated) |
 | `reference/targets.md` | Each managed target and its source (generated) |

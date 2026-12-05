@@ -75,6 +75,22 @@ auspex_header() {
     return 1
 }
 
+# auspex_header_all <file> <key> prints every value of "# auspex:<key>=",
+# 1 per line, in file order. It scans the same block as auspex_header.
+auspex_header_all() {
+    local file="$1" key="$2" line n=0
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        n=$((n + 1))
+        if [[ $n -eq 1 && "$line" == '#!'* ]]; then
+            continue
+        fi
+        [[ "$line" == '#'* ]] || break
+        if [[ "$line" == "# auspex:$key="* ]]; then
+            printf '%s\n' "${line#"# auspex:$key="}"
+        fi
+    done <"$file"
+}
+
 # auspex_command_words <file name>: the words that route to a command.
 # auspex-system-apply -> "system apply".
 auspex_command_words() {

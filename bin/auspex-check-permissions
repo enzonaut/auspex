@@ -3,6 +3,9 @@
 # auspex:args=[--print]
 # auspex:level=1
 # auspex:requires-sudo=false
+# auspex:effect=read
+# auspex:example=auspex check permissions
+# auspex:example=auspex check permissions --print
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=../lib/common.sh
 source "${AUSPEX:-$(dirname "$(readlink -f "$0")")/..}/lib/common.sh"
@@ -88,6 +91,7 @@ done
 
 mapfile -t deny < <(rules "$DENY" deny)
 mapfile -t allow < <(rules "$AGENT" allow)
+mapfile -t ask < <(rules "$AGENT" ask)
 mapfile -t live_allow < <([[ -f "$LIVE" ]] && rules "$LIVE" allow)
 
 [[ "$(jq -c 'keys - ["theme"]' "$DENY")" == '["permissions"]' && "$(jq -c '.permissions | keys' "$DENY")" == '["deny"]' ]] ||
@@ -104,12 +108,22 @@ for f in "$AUSPEX_BIN"/auspex-*; do
             any matches "${f##*/}" "${deny[@]}" || fail "level 3 command '${f##*/}' has no deny rule"
             ;;
         1 | 2)
-            any allows "$cmd" "${allow[@]}" || fail "level $level command '$cmd' has no allow rule in claude/agent-settings.json"
+            if [[ "$(auspex_header "$f" prompt || true)" == true ]]; then
+                any matches "$cmd" "${ask[@]}" || fail "prompt command '$cmd' has no ask rule in claude/agent-settings.json"
+                if any allows "$cmd" "${allow[@]}"; then
+                    fail "prompt command '$cmd' has an allow rule in claude/agent-settings.json"
+                fi
+            else
+                any allows "$cmd" "${allow[@]}" || fail "level $level command '$cmd' has no allow rule in claude/agent-settings.json"
+            fi
             if any allows "$cmd" "${live_allow[@]}"; then
                 fail "level $level command '$cmd' has an allow rule in ~/.claude/settings.json"
             fi
             ;;
     esac
+    if [[ "$(auspex_header "$f" effect || true)" == read ]] && any matches "$cmd" "${ask[@]}"; then
+        fail "read command '$cmd' has an ask rule in claude/agent-settings.json"
+    fi
 done
 
 while IFS= read -r r; do

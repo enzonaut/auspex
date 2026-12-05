@@ -3,6 +3,9 @@
 # auspex:args=[--dry-run] [--force] [--reason <text>] | --adopt <target>
 # auspex:level=2
 # auspex:requires-sudo=false
+# auspex:effect=change
+# auspex:example=auspex apply --dry-run
+# auspex:example=auspex apply --reason "smaller gaps"
 # shellcheck disable=SC2088
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=../lib/common.sh
