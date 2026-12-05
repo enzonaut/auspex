@@ -136,3 +136,35 @@ tpl() {
     ! grep -q '{{' "$out"
     ! grep -v '^#' "$AUSPEX_REPO/templates/hypr/hyprlock.conf.tpl" | grep -qE '#[0-9A-Fa-f]{3,8}'
 }
+
+@test "hyprlock ignores an empty Enter and keeps the fail text up" {
+    local out="$TEST_TMP/hyprlock.conf"
+    auspex_render "$AUSPEX_REPO/themes/avgvr/colors.toml" "$AUSPEX_REPO/templates/hypr/hyprlock.conf.tpl" "$out"
+    awk '/^general \{/,/^\}/' "$out" >"$TEST_TMP/general"
+    grep -q '^    ignore_empty_input = true$' "$TEST_TMP/general"
+    grep -qE '^    fail_timeout = [0-9]+$' "$TEST_TMP/general"
+    [ "$(sed -n 's/^    fail_timeout = //p' "$TEST_TMP/general")" -ge 5000 ]
+}
+
+@test "hyprlock input-field shows the PAM check and the PAM fail reason" {
+    local out="$TEST_TMP/hyprlock.conf"
+    auspex_render "$AUSPEX_REPO/themes/avgvr/colors.toml" "$AUSPEX_REPO/templates/hypr/hyprlock.conf.tpl" "$out"
+    awk '/^input-field \{/,/^\}/' "$out" >"$TEST_TMP/field"
+    inner="$(sed -n 's/^    inner_color = //p' "$TEST_TMP/field")"
+    check="$(sed -n 's/^    check_color = //p' "$TEST_TMP/field")"
+    [ -n "$check" ]
+    [ "$check" != "$inner" ]
+    grep -q '^    swap_font_color = true$' "$TEST_TMP/field"
+    grep -qE '^    check_text = .*[A-Z]' "$TEST_TMP/field"
+    grep -qE '^    placeholder_text = .*[A-Z]' "$TEST_TMP/field"
+    ! grep -E '^    [a-z_]+_text = ' "$TEST_TMP/field" | grep -q '#'
+    grep -q '^    fail_text = .*\$FAIL' "$TEST_TMP/field"
+    grep -q '^    fail_text = .*\$ATTEMPTS' "$TEST_TMP/field"
+    grep -qE '^    capslock_color = rgb\(' "$TEST_TMP/field"
+    grep -qE '^    numlock_color = rgb\(' "$TEST_TMP/field"
+}
+
+@test "hyprlock shows the numlock state next to the caps state" {
+    grep -q 'numlock/brightness' "$AUSPEX_REPO/templates/hypr/hyprlock.conf.tpl"
+    grep -q 'capslock/brightness' "$AUSPEX_REPO/templates/hypr/hyprlock.conf.tpl"
+}
