@@ -15,7 +15,6 @@ teardown() {
     auspex_test_teardown
 }
 
-# use_bt <show fixture> <paired fixture> <info fixture> [<connect body>]
 use_bt() {
     make_fake bluetoothctl "case \"\$*\" in
         show) cat \"$FIX/$1\" ;;

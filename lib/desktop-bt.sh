@@ -17,8 +17,6 @@ bt_exec() {
     return 0
 }
 
-# bt_powered: print true or false for the default controller. Exit 1 when
-# there is no controller.
 bt_powered() {
     local out
     out="$(bt_exec show)" || exit $?
@@ -31,7 +29,6 @@ bt_powered() {
     esac
 }
 
-# bt_devices <Paired|Connected>: print a JSON array of {mac, name}.
 bt_devices() {
     local out
     out="$(bt_exec devices "$1")" || exit $?
@@ -54,9 +51,6 @@ bt_list() {
            devices: [$a[] | . + {connected: (.mac as $m | $on | index($m) != null)}]}'
 }
 
-# bt_match <selector> <devices json>: print the array of devices that match.
-# A MAC matches the address with any case. Other text matches part of the
-# name with any case.
 bt_match() {
     desktop_jq -c --arg s "$1" '
         if ($s | test("^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$"))
@@ -65,7 +59,6 @@ bt_match() {
         end' <<<"$2"
 }
 
-# bt_connected <mac>: print yes, no or an empty line from "info <mac>".
 bt_connected() {
     local out
     out="$(bt_exec info "$1")" || exit $?
