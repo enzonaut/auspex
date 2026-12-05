@@ -3,6 +3,10 @@
 # auspex:args=check|kick <trigger>|run|off [--reason <text>]|on|status|log [<n>]
 # auspex:level=2
 # auspex:requires-sudo=false
+# auspex:effect=change
+# auspex:example=auspex heal status
+# auspex:example=auspex heal check
+# auspex:example=auspex heal off --reason "testing a theme"
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=../lib/common.sh
 source "${AUSPEX:-$(dirname "$(readlink -f "$0")")/..}/lib/common.sh"

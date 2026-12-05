@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# auspex:summary=Test command that asks before it changes the desktop
+# auspex:args=[--dry-run]
+# auspex:level=2
+# auspex:requires-sudo=false
+# auspex:effect=change
+# auspex:prompt=true
+# auspex:example=auspex zz yy --dry-run
+# auspex:example=auspex zz-yy
+echo "zz yy"

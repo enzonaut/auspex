@@ -1,17 +1,20 @@
 #!/usr/bin/env bash
 # auspex:summary=Print the command list from the command headers, or check the headers
-# auspex:args=[--markdown | --check]
+# auspex:args=[--markdown | --check | --json]
 # auspex:level=1
 # auspex:requires-sudo=false
+# auspex:effect=read
+# auspex:example=auspex commands
+# auspex:example=auspex commands --json
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=../lib/common.sh
 source "${AUSPEX:-$(dirname "$(readlink -f "$0")")/..}/lib/common.sh"
 
-HEADERS=(summary args level requires-sudo)
+HEADERS=(summary args level requires-sudo effect)
 RESERVED=(help)
 
 usage() {
-    printf 'usage: auspex commands [--markdown | --check]\n' >&2
+    printf 'usage: auspex commands [--markdown | --check | --json]\n' >&2
     exit 2
 }
 
@@ -37,10 +40,20 @@ md_cell() {
     printf '%s' "${s//|/\\|}"
 }
 
+# effect_cell <file>: print the effect, with " (prompt)" for a prompt command.
+effect_cell() {
+    local effect
+    effect="$(auspex_header "$1" effect || true)"
+    if [[ "$(auspex_header "$1" prompt || true)" == true ]]; then
+        effect+=" (prompt)"
+    fi
+    printf '%s' "$effect"
+}
+
 print_markdown() {
     local f words args level sudo summary
-    printf '| Command | Args | Level | Sudo | Summary |\n'
-    printf '|---|---|---|---|---|\n'
+    printf '| Command | Args | Level | Effect | Sudo | Summary |\n'
+    printf '|---|---|---|---|---|---|\n'
     while IFS= read -r f; do
         words="$(auspex_command_words "$f")"
         args="$(auspex_header "$f" args || true)"
@@ -48,11 +61,84 @@ print_markdown() {
         sudo="$(auspex_header "$f" requires-sudo || true)"
         summary="$(auspex_header "$f" summary || true)"
         # shellcheck disable=SC2016 # The backticks are Markdown, not a command.
-        printf '| `auspex %s` | %s | %s | %s | %s |\n' \
+        printf '| `auspex %s` | %s | %s | %s | %s | %s |\n' \
             "$words" \
             "${args:+\`$(md_cell "$args")\`}" \
-            "$level" "$sudo" "$(md_cell "$summary")"
+            "$level" "$(effect_cell "$f")" "$sudo" "$(md_cell "$summary")"
     done < <(command_files)
+}
+
+# json_item <file>: print 1 JSON object for the command, built by jq.
+json_item() {
+    local f="$1"
+    jq -n \
+        --arg name "$(auspex_command_words "$f")" \
+        --arg file "bin/${f##*/}" \
+        --arg summary "$(auspex_header "$f" summary || true)" \
+        --arg args "$(auspex_header "$f" args || true)" \
+        --arg level "$(auspex_header "$f" level || true)" \
+        --arg sudo "$(auspex_header "$f" requires-sudo || true)" \
+        --arg effect "$(auspex_header "$f" effect || true)" \
+        --arg prompt "$(auspex_header "$f" prompt || true)" \
+        --arg examples "$(auspex_header_all "$f" example)" \
+        '{name: $name, command: ("auspex " + $name), file: $file,
+          group: ($name | split(" ")[0]), summary: $summary, args: $args,
+          level: ($level | tonumber? // null), sudo: ($sudo == "true"),
+          effect: $effect, prompt: ($prompt == "true"),
+          examples: ($examples | split("\n") | map(select(. != "")))}'
+}
+
+print_json() {
+    if ! command -v jq >/dev/null 2>&1; then
+        printf 'jq is missing; run step 030-auspex-tools\n' >&2
+        exit 3
+    fi
+    local f
+    while IFS= read -r f; do
+        json_item "$f"
+    done < <(command_files) | jq -s 'sort_by(.name)'
+}
+
+# example_routes <example> <name>: true when the example starts with the
+# command words of bin/<name>. Like the router, it joins words with "-", so
+# "auspex check system-steps" matches auspex-check-system-steps.
+example_routes() {
+    local target="$2" joined="" word
+    local -a words
+    read -r -a words <<<"$1"
+    for word in "${words[@]}"; do
+        joined+="${joined:+-}$word"
+        ((${#joined} < ${#target})) || break
+    done
+    [[ "$joined" == "$target" ]]
+}
+
+# check_metadata <file> <name>: print 1 line for each bad example or prompt
+# header. The exit status is the error count.
+check_metadata() {
+    local f="$1" name="$2" words example prompt count=0 errors=0
+    words="$(auspex_command_words "$f")"
+    while IFS= read -r example; do
+        count=$((count + 1))
+        if ! example_routes "$example" "$name"; then
+            printf '%s: example does not start with "auspex %s": %s\n' "$name" "$words" "$example"
+            errors=$((errors + 1))
+        fi
+    done < <(auspex_header_all "$f" example)
+    if ((count == 0)); then
+        printf '%s: missing header # auspex:example=\n' "$name"
+        errors=$((errors + 1))
+    fi
+    if prompt="$(auspex_header "$f" prompt)"; then
+        if [[ "$prompt" != true ]]; then
+            printf '%s: bad value auspex:prompt=%s\n' "$name" "$prompt"
+            errors=$((errors + 1))
+        elif [[ "$(auspex_header "$f" effect || true)" != change ]]; then
+            printf '%s: auspex:prompt=true needs auspex:effect=change\n' "$name"
+            errors=$((errors + 1))
+        fi
+    fi
+    return "$errors"
 }
 
 check_commands() {
@@ -72,12 +158,14 @@ check_commands() {
             fi
             case "$key=$value" in
                 level=[123] | requires-sudo=true | requires-sudo=false | summary=* | args=*) ;;
+                effect=read | effect=change) ;;
                 *)
                     printf '%s: bad value auspex:%s=%s\n' "$name" "$key" "$value"
                     errors=$((errors + 1))
                     ;;
             esac
         done
+        check_metadata "$f" "$name" || errors=$((errors + $?))
         if [[ ! "${name#auspex-}" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]]; then
             printf '%s: the router cannot reach this name; use only a-z, 0-9 and -\n' "$name"
             errors=$((errors + 1))
@@ -105,6 +193,7 @@ check_commands() {
     printf 'auspex commands --check: %d command(s) ok\n' "${#seen[@]}"
 }
 
+(($# <= 1)) || usage
 case "${1:-}" in
     "")
         printf 'auspex <command> [args]\n\n'
@@ -112,5 +201,6 @@ case "${1:-}" in
         ;;
     --markdown) print_markdown ;;
     --check) check_commands ;;
+    --json) print_json ;;
     *) usage ;;
 esac

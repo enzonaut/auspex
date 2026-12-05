@@ -3,6 +3,9 @@
 # auspex:args=[--print]
 # auspex:level=1
 # auspex:requires-sudo=false
+# auspex:effect=read
+# auspex:example=auspex check permissions
+# auspex:example=auspex check permissions --print
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=../lib/common.sh
 source "${AUSPEX:-$(dirname "$(readlink -f "$0")")/..}/lib/common.sh"

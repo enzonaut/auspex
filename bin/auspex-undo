@@ -3,6 +3,9 @@
 # auspex:args=[--to <n>] [--force] [--dry-run]
 # auspex:level=2
 # auspex:requires-sudo=false
+# auspex:effect=change
+# auspex:example=auspex undo --dry-run
+# auspex:example=auspex undo --to 12
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=../lib/common.sh
 source "${AUSPEX:-$(dirname "$(readlink -f "$0")")/..}/lib/common.sh"

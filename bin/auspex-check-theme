@@ -3,6 +3,8 @@
 # auspex:args=none
 # auspex:level=1
 # auspex:requires-sudo=false
+# auspex:effect=read
+# auspex:example=auspex check theme
 #
 # Runs each function in CHECKS. A check function prints its own "ok" or
 # "FAIL" lines and returns 0 (pass), 77 (skip, the last line is the reason)

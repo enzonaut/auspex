@@ -3,6 +3,8 @@
 # auspex:args=none
 # auspex:level=1
 # auspex:requires-sudo=false
+# auspex:effect=read
+# auspex:example=auspex legio
 set -uo pipefail
 
 FALLBACK='{"text": "LEGIO [ – · – ]", "class": "idle"}'
