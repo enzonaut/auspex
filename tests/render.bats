@@ -164,6 +164,30 @@ tpl() {
     grep -qE '^    numlock_color = rgb\(' "$TEST_TMP/field"
 }
 
+@test "hyprlock draws the band shapes and rails below the labels and the input-field" {
+    local out="$TEST_TMP/hyprlock.conf"
+    auspex_render "$AUSPEX_REPO/themes/avgvr/colors.toml" "$AUSPEX_REPO/templates/hypr/hyprlock.conf.tpl" "$out"
+    gold="$(sed -n 's/^gold = "#\(.*\)"$/\1/p' "$AUSPEX_REPO/themes/avgvr/colors.toml")"
+    # 1 line per widget: type, zindex, color. hyprlock sorts by zindex with an
+    # unstable sort, so each widget must set its own zindex.
+    awk '/^[a-z-]+ \{$/ { t = $1; z = "none"; c = "" }
+         /^    zindex = / { z = $3 }
+         /^    color = / { c = $3 }
+         /^\}$/ && t != "general" { print t, z, c }' "$out" >"$TEST_TMP/widgets"
+    [ "$(grep -c ' none ' "$TEST_TMP/widgets")" -eq 0 ]
+    [ "$(grep -c '^label ' "$TEST_TMP/widgets")" -ge 7 ]
+    [ "$(grep -c '^input-field ' "$TEST_TMP/widgets")" -eq 1 ]
+    [ "$(grep -ci "^shape [0-9-]* rgb($gold)$" "$TEST_TMP/widgets")" -eq 1 ]
+    top_low="$(grep -iv "^shape [0-9-]* rgb($gold)$" "$TEST_TMP/widgets" | awk '$1 == "shape" || $1 == "image" { print $2 }' | sort -n | tail -1)"
+    field="$(awk '$1 == "input-field" { print $2 }' "$TEST_TMP/widgets")"
+    gold_line="$(grep -i "^shape [0-9-]* rgb($gold)$" "$TEST_TMP/widgets" | awk '{ print $2 }')"
+    label_low="$(awk '$1 == "label" { print $2 }' "$TEST_TMP/widgets" | sort -n | head -1)"
+    [ "$top_low" -lt "$field" ]
+    [ "$top_low" -lt "$label_low" ]
+    [ "$gold_line" -gt "$field" ]
+    [ "$gold_line" -lt "$label_low" ]
+}
+
 @test "hyprlock shows the numlock state next to the caps state" {
     grep -q 'numlock/brightness' "$AUSPEX_REPO/templates/hypr/hyprlock.conf.tpl"
     grep -q 'capslock/brightness' "$AUSPEX_REPO/templates/hypr/hyprlock.conf.tpl"
