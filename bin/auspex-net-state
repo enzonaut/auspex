@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# auspex:summary=Show the network state, the connectivity and each network device
+# auspex:args=[--json]
+# auspex:level=1
+# auspex:requires-sudo=false
+# auspex:effect=read
+# auspex:example=auspex net state
+# auspex:example=auspex net state --json
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=../lib/common.sh
+source "${AUSPEX:-$(dirname "$(readlink -f "$0")")/..}/lib/common.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib/desktop.sh
+source "${AUSPEX:-$(dirname "$(readlink -f "$0")")/..}/lib/desktop.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib/desktop-net.sh
+source "${AUSPEX:-$(dirname "$(readlink -f "$0")")/..}/lib/desktop-net.sh"
+
+desktop_init "$@"
+((${#DESKTOP_ARGS[@]} == 0)) || desktop_usage
+
+state="$(net_state)" || exit $?
+if ((DESKTOP_JSON)); then
+    desktop_jq -c . <<<"$state"
+    exit 0
+fi
+desktop_jq -r '"STATE      \(.state) (\(.connectivity))"' <<<"$state"
+{
+    printf 'DEVICE\tTYPE\tSTATE\tCONNECTION\n'
+    desktop_jq -r '.devices[] | "\(.device)\t\(.type)\t\(.state)\t\(.connection // "")"' <<<"$state"
+} | desktop_table

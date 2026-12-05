@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# auspex:summary=List the Wi-Fi networks that NetworkManager knows now, with no new scan
+# auspex:args=[--json]
+# auspex:level=1
+# auspex:requires-sudo=false
+# auspex:effect=read
+# auspex:example=auspex net wifi
+# auspex:example=auspex net wifi --json
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=../lib/common.sh
+source "${AUSPEX:-$(dirname "$(readlink -f "$0")")/..}/lib/common.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib/desktop.sh
+source "${AUSPEX:-$(dirname "$(readlink -f "$0")")/..}/lib/desktop.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib/desktop-net.sh
+source "${AUSPEX:-$(dirname "$(readlink -f "$0")")/..}/lib/desktop-net.sh"
+
+desktop_init "$@"
+((${#DESKTOP_ARGS[@]} == 0)) || desktop_usage
+
+wifi="$(net_wifi)" || exit $?
+desktop_json_or_table "$wifi" $'IN-USE\tSIGNAL\tSECURITY\tSSID' \
+    '"\(if .in_use then "*" else "" end)\t\(.signal // "")\t\(if .security == "" then "--" else .security end)\t\(.ssid // "(hidden)")"'
