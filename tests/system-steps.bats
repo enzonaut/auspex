@@ -1212,3 +1212,121 @@ assert_080_unchanged() {
     [ -z "$(fake_calls mkinitcpio)" ]
     assert_080_unchanged
 }
+
+FAILLOCK_090='# Configuration for locking the user after multiple failed
+# authentication attempts.
+# dir = /var/run/faillock
+# audit
+# deny = 3
+# fail_interval = 900
+# unlock_time = 600
+# even_deny_root
+# root_unlock_time = 900'
+
+setup_090() {
+    export AUSPEX_SYSTEM_STATE="$TEST_TMP/system-state"
+    export AUSPEX_FAILLOCK_CONF="$TEST_TMP/security/faillock.conf"
+    mkdir -p "$TEST_TMP/security" "$AUSPEX/system/files"
+    printf '%s\n' "$FAILLOCK_090" >"$AUSPEX_FAILLOCK_CONF"
+    cp "$AUSPEX_FAILLOCK_CONF" "$TEST_TMP/faillock.orig"
+    cp "$AUSPEX_REPO/system/files/faillock.conf" "$AUSPEX/system/files/"
+    cp "$AUSPEX_REPO/system/steps/090-faillock.sh" "$AUSPEX/system/steps/"
+}
+
+step090() {
+    run bash -c 'source "$1/lib/common.sh"; source "$1/lib/system-steps.sh"; AUSPEX_REPO=$1; source "$1/system/steps/090-faillock.sh"; "$2"' _ "$AUSPEX" "$1"
+}
+
+@test "090 headers say level 3, requires sudo and read faillock.conf" {
+    local f="$AUSPEX_REPO/system/steps/090-faillock.sh"
+    grep -qx '# auspex:level=3' "$f"
+    grep -qx '# auspex:requires-sudo=true' "$f"
+    grep -qx '# auspex:reads=system/files/faillock.conf' "$f"
+}
+
+@test "090 wanted file sets deny = 10 and unlock_time = 60 only" {
+    [ "$(cat "$AUSPEX_REPO/system/files/faillock.conf")" = $'deny = 10\nunlock_time = 60' ]
+}
+
+@test "090 check fails before apply" {
+    setup_090
+    step090 check
+    [ "$status" -ne 0 ]
+}
+
+@test "090 apply adds only deny and unlock_time, keeps a backup, and check passes" {
+    setup_090
+    step090 apply
+    [ "$status" -eq 0 ]
+    [ "$(cat "$AUSPEX_FAILLOCK_CONF")" = "$FAILLOCK_090"$'\ndeny = 10\nunlock_time = 60' ]
+    cmp -s "$TEST_TMP/faillock.orig" "$AUSPEX_SYSTEM_STATE/090-faillock.conf.orig"
+    [ "$(stat -c %a "$AUSPEX_FAILLOCK_CONF")" = 644 ]
+    step090 check
+    [ "$status" -eq 0 ]
+}
+
+@test "090 apply replaces active lines in place and changes no other line" {
+    setup_090
+    printf 'audit\ndeny = 3\n  unlock_time=600\nfail_interval = 900\n' >"$AUSPEX_FAILLOCK_CONF"
+    step090 check
+    [ "$status" -ne 0 ]
+    step090 apply
+    [ "$status" -eq 0 ]
+    [ "$(cat "$AUSPEX_FAILLOCK_CONF")" = $'audit\ndeny = 10\nunlock_time = 60\nfail_interval = 900' ]
+    step090 check
+    [ "$status" -eq 0 ]
+}
+
+@test "090 check fails when a second active line has another value" {
+    setup_090
+    printf 'deny = 10\nunlock_time = 60\ndeny = 3\n' >"$AUSPEX_FAILLOCK_CONF"
+    step090 check
+    [ "$status" -ne 0 ]
+}
+
+@test "090 undo restores the original file byte for byte" {
+    setup_090
+    step090 apply
+    [ "$status" -eq 0 ]
+    step090 undo
+    [ "$status" -eq 0 ]
+    cmp -s "$TEST_TMP/faillock.orig" "$AUSPEX_FAILLOCK_CONF"
+    [ ! -e "$AUSPEX_SYSTEM_STATE/090-faillock.conf.orig" ]
+}
+
+@test "090 apply twice keeps the first backup" {
+    setup_090
+    step090 apply
+    step090 apply
+    [ "$status" -eq 0 ]
+    cmp -s "$TEST_TMP/faillock.orig" "$AUSPEX_SYSTEM_STATE/090-faillock.conf.orig"
+    [ "$(grep -c '^deny = 10$' "$AUSPEX_FAILLOCK_CONF")" -eq 1 ]
+    step090 undo
+    cmp -s "$TEST_TMP/faillock.orig" "$AUSPEX_FAILLOCK_CONF"
+}
+
+@test "090 undo with no backup changes nothing" {
+    setup_090
+    step090 undo
+    [ "$status" -eq 0 ]
+    cmp -s "$TEST_TMP/faillock.orig" "$AUSPEX_FAILLOCK_CONF"
+    [ ! -e "$AUSPEX_SYSTEM_STATE" ]
+}
+
+@test "090 apply fails and writes nothing when the target is missing" {
+    setup_090
+    rm "$AUSPEX_FAILLOCK_CONF"
+    step090 apply
+    [ "$status" -ne 0 ]
+    [ ! -e "$AUSPEX_FAILLOCK_CONF" ]
+    [ ! -e "$AUSPEX_SYSTEM_STATE" ]
+}
+
+@test "090 check uses no sudo and writes nothing" {
+    setup_090
+    step090 check
+    [ -z "$(fake_calls sudo)" ]
+    cmp -s "$TEST_TMP/faillock.orig" "$AUSPEX_FAILLOCK_CONF"
+    [ ! -e "$AUSPEX_SYSTEM_STATE" ]
+    [ "$(ls -A "$TEST_TMP/security")" = faillock.conf ]
+}

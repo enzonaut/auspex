@@ -135,3 +135,43 @@ No system step is written. The template fix does not need a change in
 6. If the lock screen does not accept the password, use the recovery steps in
    `agent/skills/auspex/reference/hyprland.md` ("Locked out of the lock
    screen"). Do not reboot.
+
+## 2nd lockout (2026-12-04 18:38)
+
+Ticket: T-10, `ai_docs/plans/lock-band-visible/`.
+
+### Evidence (journal, hyprlock PID 213358)
+
+| Time | Line | Meaning |
+|---|---|---|
+| 18:38:37 | `unix_chkpwd` failure, then `pam_unix ... authentication failure` | 1 wrong, non-empty password |
+| 18:38:39 | `pam_unix ... authentication failure`, no `unix_chkpwd` line | empty submit |
+| 18:38:43 | same as 18:38:39 | empty submit |
+| 18:38:43 | `pam_faillock ... Consecutive login failures ... account temporarily locked` | 3rd failure: locked for 600 s |
+| 18:38:46 to 18:39:26 | `pam_faillock ... User lordvader is temporarily locked out due to 3 consecutive failed login attempts` (6 lines) | more attempts while locked. The operator saw no fail text. |
+| 18:40:53 | `pam_unix ... conversation failed` | hyprlock stopped (likely `kill -USR1`) |
+
+### Cause
+
+1. The live `~/.config/hypr/hyprlock.conf` (mtime 2026-12-04 07:34) is older
+   than the T-2 fix. It has no `ignore_empty_input`, `fail_timeout`,
+   `check_text` or `zindex`. So the 2 empty submits counted as failures.
+2. The band shape covered the password field, the labels and the clock.
+   hyprlock 0.9.7 sorts widgets by zindex with an unstable sort, and every
+   widget except the background had zindex 0. The operator could not see the
+   field, the fail text or the check text. Details:
+   `ai_docs/plans/lock-band-visible/diagnosis.md`.
+
+### Fix
+
+`templates/hypr/hyprlock.conf.tpl` sets a zindex on each widget: backdrop -1,
+band 0, trims/underline/mark/rails 1, input-field 2, gold underline 3,
+labels 4. The T-2 fix (`ignore_empty_input`, `fail_timeout`) is in the same
+template. Both take effect only after the orchestrator applies the merged
+work.
+
+### A USR1 stop adds 1 faillock failure
+
+`kill -USR1 <pid>` ends the pending PAM conversation. PAM logs
+"conversation failed", and faillock counts 1 failure. After a USR1 stop, run
+`faillock --user $USER --reset` (no sudo needed).

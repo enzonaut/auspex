@@ -11,11 +11,16 @@ general {
     fail_timeout = 8000
 }
 
+# ai_docs/plans/lock-band-visible/diagnosis.md: hyprlock 0.9.7 draws widgets
+# in zindex order with an unstable sort. Widgets with the same zindex draw in
+# any order.
+
 background {
     monitor =
     path = /usr/share/sddm/themes/avgvr/backdrop.png
     color = rgb({{ bg_dark | bare }})
     blur_passes = 0
+    zindex = -1
 }
 
 image {
@@ -27,6 +32,7 @@ image {
     position = 144, -96
     halign = left
     valign = top
+    zindex = 1
 }
 
 label {
@@ -38,6 +44,7 @@ label {
     position = 285, -116
     halign = left
     valign = top
+    zindex = 4
 }
 
 label {
@@ -49,6 +56,7 @@ label {
     position = 285, -161
     halign = left
     valign = top
+    zindex = 4
 }
 
 label {
@@ -60,6 +68,7 @@ label {
     position = -144, -129
     halign = right
     valign = top
+    zindex = 4
 }
 
 image {
@@ -71,6 +80,7 @@ image {
     position = 0, -1440
     halign = left
     valign = top
+    zindex = 1
 }
 
 shape {
@@ -82,6 +92,7 @@ shape {
     position = 0, -1484
     halign = left
     valign = top
+    zindex = 0
 }
 
 shape {
@@ -93,6 +104,7 @@ shape {
     position = 0, -1484
     halign = left
     valign = top
+    zindex = 1
 }
 
 shape {
@@ -104,6 +116,7 @@ shape {
     position = 0, -1489
     halign = left
     valign = top
+    zindex = 1
 }
 
 shape {
@@ -115,6 +128,7 @@ shape {
     position = 0, -1644
     halign = left
     valign = top
+    zindex = 1
 }
 
 shape {
@@ -126,6 +140,7 @@ shape {
     position = 0, -1653
     halign = left
     valign = top
+    zindex = 1
 }
 
 label {
@@ -137,6 +152,7 @@ label {
     position = 240, -1512
     halign = left
     valign = top
+    zindex = 4
 }
 
 label {
@@ -148,6 +164,7 @@ label {
     position = 240, -1551
     halign = left
     valign = top
+    zindex = 4
 }
 
 shape {
@@ -159,6 +176,7 @@ shape {
     position = 240, -1625
     halign = left
     valign = top
+    zindex = 1
 }
 
 input-field {
@@ -167,6 +185,7 @@ input-field {
     position = 1080, -1511
     halign = left
     valign = top
+    zindex = 2
     outline_thickness = 0
     inner_color = rgb({{ bg_dark | bare }})
     outer_color = rgb({{ bg_dark | bare }})
@@ -198,6 +217,7 @@ label {
     position = 1844, -491
     halign = left
     valign = center
+    zindex = 4
 }
 
 shape {
@@ -209,6 +229,7 @@ shape {
     position = 1080, -1626
     halign = left
     valign = top
+    zindex = 3
 }
 
 label {
@@ -220,6 +241,7 @@ label {
     position = -240, -491
     halign = right
     valign = center
+    zindex = 4
 }
 
 image {
@@ -231,6 +253,7 @@ image {
     position = 0, -1662
     halign = left
     valign = top
+    zindex = 1
 }
 
 label {
@@ -242,4 +265,5 @@ label {
     position = 240, -1751
     halign = left
     valign = top
+    zindex = 4
 }
