@@ -1,0 +1,159 @@
+#!/usr/bin/env bash
+# auspex:summary=Write a PNG of the screen, all screens, the active window or 1 visible window, and print its path (Hyprland)
+# auspex:args=[screen|all|active|<selector>] [--json]
+# auspex:level=1
+# auspex:requires-sudo=false
+# auspex:effect=read
+# auspex:example=auspex look
+# auspex:example=auspex look active --json
+# shellcheck disable=SC2016 # The $ names in the single quotes are jq variables.
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=../lib/common.sh
+source "${AUSPEX:-$(dirname "$(readlink -f "$0")")/..}/lib/common.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib/desktop.sh
+source "${AUSPEX:-$(dirname "$(readlink -f "$0")")/..}/lib/desktop.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib/desktop-hypr.sh
+source "${AUSPEX:-$(dirname "$(readlink -f "$0")")/..}/lib/desktop-hypr.sh"
+
+LOOK_MAX=2048
+LOOK_AGE_MIN=15
+LOOK_KEEP=20
+
+# look_plan_monitor <monitors> <name>: print the plan for 1 monitor.
+look_plan_monitor() {
+    desktop_jq -c --arg n "$2" --argjson max "$LOOK_MAX" '
+        map(select(.name == $n)) | first
+        | (.width / .scale) as $w | (.height / .scale) as $h
+        | {monitor: .name, w: $w, h: $h,
+           factor: ([.scale, $max / ([$w, $h] | max)] | min)}' <<<"$1"
+}
+
+# look_plan_all <monitors>: print the plan for the box around all enabled
+# monitors. grim with no -o captures this box.
+look_plan_all() {
+    desktop_jq -c --argjson max "$LOOK_MAX" '
+        map(select(.disabled | not))
+        | if length == 0 then error("no enabled monitor") else . end
+        | (map(.x) | min) as $x0 | (map(.y) | min) as $y0
+        | (map(.x + .width / .scale) | max - $x0) as $w
+        | (map(.y + .height / .scale) | max - $y0) as $h
+        | {monitor: null, w: $w, h: $h,
+           factor: ([(map(.scale) | max), $max / ([$w, $h] | max)] | min)}' <<<"$1"
+}
+
+# look_plan_region <monitors> <monitor name> <x> <y> <w> <h>: print the plan
+# for a window region on that monitor.
+look_plan_region() {
+    desktop_jq -c --arg n "$2" --argjson x "$3" --argjson y "$4" \
+        --argjson w "$5" --argjson h "$6" --argjson max "$LOOK_MAX" '
+        (map(select(.name == $n)) | first | .scale // 1) as $s
+        | {monitor: $n, geometry: "\($x),\($y) \($w)x\($h)", w: $w, h: $h,
+           factor: ([$s, $max / ([$w, $h] | max)] | min)}' <<<"$1"
+}
+
+look_plan_active() {
+    local monitors="$1" active raw name
+    raw="$(hypr_json monitors all)" || exit $?
+    active="$(hypr_json activewindow)" || exit $?
+    desktop_jq -e 'type == "object" and (.address // "") != ""' >/dev/null <<<"$active" ||
+        desktop_die 5 "no active window"
+    name="$(desktop_jq -r --argjson a "$active" \
+        'map(select(.id == $a.monitor)) | first | .name // ""' <<<"$raw")"
+    look_region "$monitors" "$name" "$active"
+}
+
+# look_region <monitors> <monitor name> <client json>: plan a region from
+# the client's "at" and "size".
+look_region() {
+    local x y w h
+    read -r x y w h < <(desktop_jq -r '"\(.at[0]) \(.at[1]) \(.size[0]) \(.size[1])"' <<<"$3")
+    if ! [[ "$w" =~ ^[0-9]+$ && "$h" =~ ^[0-9]+$ ]] || ((w == 0 || h == 0)); then
+        desktop_die 1 "the window has no size"
+    fi
+    look_plan_region "$1" "$2" "$x" "$y" "$w" "$h"
+}
+
+# look_plan_selector <monitors> <selector>: set "plan" for 1 visible window.
+# Not in $(...): with --json, hypr_select prints the candidates to stdout.
+look_plan_selector() {
+    local monitors="$1" text="$2" addr ws mon_ws client clients
+    hypr_select "$text"
+    addr="$(desktop_jq -r .address <<<"$HYPR_WINDOW")"
+    ws="$(desktop_jq -r .workspace <<<"$HYPR_WINDOW")"
+    mon_ws="$(desktop_jq -r --argjson win "$HYPR_WINDOW" \
+        'map(select(.name == $win.monitor)) | first | .workspace // ""' <<<"$monitors")"
+    [[ -n "$ws" && "$ws" == "$mon_ws" ]] ||
+        desktop_die 5 "window '$text' is not visible (workspace $ws)"
+    clients="$(hypr_json clients)" || exit $?
+    client="$(desktop_jq -c --arg a "$addr" 'map(select(.address == $a)) | first // empty' <<<"$clients")"
+    [[ -n "$client" ]] || desktop_die 1 "window $addr is gone"
+    plan="$(look_region "$monitors" "$(desktop_jq -r .monitor <<<"$HYPR_WINDOW")" "$client")" || exit $?
+}
+
+# look_folder: make the folder with mode 0700, clean it, and print it.
+look_folder() {
+    local dir="${AUSPEX_LOOK_DIR:-$HOME/.cache/auspex/look}"
+    mkdir -p "$dir" || desktop_die 1 "cannot make $dir"
+    [[ "$(stat -c %a "$dir")" == 700 ]] || chmod 0700 "$dir"
+    dir="$(cd "$dir" && pwd -P)"
+    look_clean "$dir"
+    printf '%s\n' "$dir"
+}
+
+# look_clean <dir>: delete look-*.png files older than 15 minutes, then all
+# but the 20 newest. Only regular files: find does not follow links.
+look_clean() {
+    find "$1" -maxdepth 1 -type f -name 'look-*.png' -mmin "+$LOOK_AGE_MIN" -delete
+    find "$1" -maxdepth 1 -type f -name 'look-*.png' -printf '%T@ %p\0' |
+        sort -z -rn | tail -z -n "+$((LOOK_KEEP + 1))" | cut -z -d ' ' -f 2- |
+        xargs -0 -r rm -f --
+}
+
+look_name() {
+    local dir="$1" stamp n=1
+    stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+    while [[ -e "$dir/look-$stamp-$n.png" || -L "$dir/look-$stamp-$n.png" ]]; do
+        n=$((n + 1))
+    done
+    printf '%s\n' "$dir/look-$stamp-$n.png"
+}
+
+desktop_init "$@"
+((${#DESKTOP_ARGS[@]} <= 1)) || desktop_usage
+target="${DESKTOP_ARGS[0]:-screen}"
+[[ -n "$target" && "$target" != -* ]] || desktop_usage
+
+monitors="$(hypr_monitors)" || exit $?
+case "$target" in
+    screen)
+        focused="$(desktop_jq -r 'map(select(.focused and (.disabled | not))) | first | .name // ""' <<<"$monitors")"
+        [[ -n "$focused" ]] || desktop_die 1 "no focused monitor"
+        plan="$(look_plan_monitor "$monitors" "$focused")"
+        ;;
+    all) plan="$(look_plan_all "$monitors")" || desktop_die 1 "no enabled monitor" ;;
+    active) plan="$(look_plan_active "$monitors")" || exit $? ;;
+    *) look_plan_selector "$monitors" "$target" ;;
+esac
+desktop_tool grim >/dev/null || exit $?
+
+dir="$(look_folder)" || exit $?
+file="$(look_name "$dir")"
+grim_args=()
+case "$target" in
+    screen) grim_args=(-o "$(desktop_jq -r .monitor <<<"$plan")") ;;
+    all) ;;
+    *) grim_args=(-g "$(desktop_jq -r .geometry <<<"$plan")") ;;
+esac
+grim_args+=(-s "$(desktop_jq -r .factor <<<"$plan")" "$file")
+umask 077
+desktop_run grim "${grim_args[@]}" >/dev/null || exit $?
+[[ -f "$file" && -s "$file" ]] || desktop_die 1 "grim wrote no file"
+
+result="$(desktop_jq -c --arg p "$file" --arg t "$target" '
+    {path: $p, target: $t, monitor,
+     width: (.w * .factor | round), height: (.h * .factor | round),
+     region: has("geometry")}' <<<"$plan")"
+if ((!DESKTOP_JSON)) && desktop_jq -e .region >/dev/null <<<"$result"; then
+    echo "region capture" >&2
+fi
+desktop_json_or_text "$result" .path
