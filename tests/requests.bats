@@ -13,20 +13,16 @@ teardown() {
     auspex_test_teardown
 }
 
-# Prints the table rows of a request map: the lines that start with "| "
-# after the separator line.
 rows() {
     awk '/^\|---/ { body = 1; next } body && /^\| / { print }' "$1"
 }
 
-# Prints the backticked spans of the Answer cell of 1 row, 1 per line.
 answer_spans() {
     local cell
     cell="$(awk -F'|' '{ print $3 }' <<<"$1")"
     grep -o '`[^`]*`' <<<"$cell" | tr -d '`' || true
 }
 
-# Prints 1 error line for each row with a wrong Answer cell.
 answer_errors() {
     local row spans count span
     while IFS= read -r row; do
