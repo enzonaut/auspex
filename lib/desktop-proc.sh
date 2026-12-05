@@ -1,9 +1,7 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2016 # The $names in single quotes are jq variables.
 # Helpers for the auspex proc commands. Source it after lib/common.sh and
-# lib/desktop.sh, and call desktop_init first. The helpers read only files
-# under /proc. They do not send a signal to a process. They set globals and
-# do not use $(...), so a run over all pids does not fork per pid.
+# lib/desktop.sh, and call desktop_init first.
 
 # proc_stat_ticks <stat file>: set PROC_T to utime + stime from 1 stat
 # file. The comm field can hold spaces and ")", so the split is after the
