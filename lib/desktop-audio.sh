@@ -2,13 +2,7 @@
 # shellcheck disable=SC2016 # The $ names in the single quotes are jq variables.
 # Helpers for the auspex audio commands. Source it after lib/common.sh and
 # lib/desktop.sh, and call desktop_init first.
-#
-# The sinks come from pw-dump. The default sink is the "default.audio.sink"
-# entry of the "default" metadata object. The volumes come from
-# "wpctl get-volume", one call for each sink.
 
-# AUDIO_VOL: a jq def that turns a "Volume: 0.20 [MUTED]" line into
-# {volume: 20, muted: true}. A line in another form gives null values.
 AUDIO_VOL='def vol:
     ([capture("Volume: (?<v>[0-9.]+)(?<m> \\[MUTED\\])?")] | first) as $c
     | if $c == null then {volume: null, muted: null}

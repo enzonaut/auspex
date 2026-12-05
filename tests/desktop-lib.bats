@@ -12,12 +12,10 @@ teardown() {
     auspex_test_teardown
 }
 
-# lib_run <bash code>: run code with lib/common.sh and lib/desktop.sh loaded.
 lib_run() {
     run bash -c "source \"\$AUSPEX/lib/common.sh\"; source \"\$AUSPEX/lib/desktop.sh\"; $1"
 }
 
-# fake_instances <json>: a hyprctl that prints <json> for "instances -j".
 fake_instances() {
     printf '%s' "$1" >"$TEST_TMP/instances.json"
     # shellcheck disable=SC2016 # The fake expands $* at run time.

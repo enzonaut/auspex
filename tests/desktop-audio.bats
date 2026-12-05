@@ -21,7 +21,6 @@ teardown() {
     auspex_test_teardown
 }
 
-# use_dump <fixture>: a pw-dump that prints this fixture.
 use_dump() {
     make_fake pw-dump "cat \"$FIX/$1\""
 }

@@ -18,7 +18,6 @@ DESKTOP_JSON=0
 DESKTOP_ARGS=()
 DESKTOP_JQ=""
 
-# desktop_die <code> <message>: print <message> to stderr and exit <code>.
 desktop_die() {
     printf '%s\n' "$2" >&2
     exit "$1"
@@ -98,9 +97,7 @@ desktop_run() {
 }
 
 # desktop_hypr: print the signature of the newest live Hyprland instance.
-# The logic is a copy of heal_hypr_instance in lib/heal.sh. It reads
-# "hyprctl instances -j", never HYPRLAND_INSTANCE_SIGNATURE. Exit 4 on KDE
-# or when no instance is live.
+# Exit 4 on KDE or when no instance is live.
 desktop_hypr() {
     local words json sig="" pid=""
     words="$(desktop_words)"
@@ -115,7 +112,6 @@ desktop_hypr() {
     printf '%s\n' "$sig"
 }
 
-# desktop_hyprctl <args...>: run hyprctl against the live instance.
 desktop_hyprctl() {
     local sig
     sig="$(desktop_hypr)" || exit $?
@@ -148,7 +144,6 @@ desktop_usage_line() {
     printf 'usage: auspex %s%s\n' "$(desktop_words)" "${args:+ $args}"
 }
 
-# desktop_usage: print the usage line to stderr and exit 2.
 desktop_usage() {
     desktop_usage_line >&2
     exit 2
