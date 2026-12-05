@@ -30,7 +30,25 @@
       "Bash(auspex apply*)",
       "Bash(auspex heal*)",
       "Bash(auspex undo*)",
-      "Bash(auspex theme build*)"
+      "Bash(auspex theme build*)",
+      "Bash(auspex audio list*)",
+      "Bash(auspex net state*)",
+      "Bash(auspex net wifi*)",
+      "Bash(auspex bt list*)",
+      "Bash(auspex display list*)",
+      "Bash(auspex window list*)",
+      "Bash(auspex proc top*)",
+      "Bash(auspex look*)",
+      "Read(~/.cache/auspex/look/**)"
+    ],
+    "ask": [
+      "Bash(auspex audio output*)",
+      "Bash(auspex audio volume*)",
+      "Bash(auspex audio mute*)",
+      "Bash(auspex bt connect*)",
+      "Bash(auspex bt disconnect*)",
+      "Bash(auspex window focus*)",
+      "Bash(auspex window move*)"
     ]
   }
 }
