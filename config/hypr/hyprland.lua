@@ -88,7 +88,6 @@ local directions = {
 for key, dir in pairs(directions) do
   hl.bind("SUPER + " .. key, hl.dsp.focus({ direction = dir }))
 end
--- A floating window moves by a fixed step. A tiled window swaps.
 local move_step = {
   left = { -100, 0 }, right = { 100, 0 }, up = { 0, -100 }, down = { 0, 100 },
 }
