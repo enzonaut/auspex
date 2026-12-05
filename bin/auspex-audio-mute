@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# auspex:summary=Mute or unmute the default audio output, or toggle it (the default)
+# auspex:args=[on|off|toggle] [--json]
+# auspex:level=2
+# auspex:requires-sudo=false
+# auspex:effect=change
+# auspex:prompt=true
+# auspex:example=auspex audio mute
+# auspex:example=auspex audio mute off
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=../lib/common.sh
+source "${AUSPEX:-$(dirname "$(readlink -f "$0")")/..}/lib/common.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib/desktop.sh
+source "${AUSPEX:-$(dirname "$(readlink -f "$0")")/..}/lib/desktop.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib/desktop-audio.sh
+source "${AUSPEX:-$(dirname "$(readlink -f "$0")")/..}/lib/desktop-audio.sh"
+
+desktop_init "$@"
+((${#DESKTOP_ARGS[@]} <= 1)) || desktop_usage
+case "${DESKTOP_ARGS[0]:-toggle}" in
+    on) value=1 ;;
+    off) value=0 ;;
+    toggle) value=toggle ;;
+    *) desktop_usage ;;
+esac
+
+desktop_run wpctl set-mute @DEFAULT_AUDIO_SINK@ "$value" >/dev/null
+state="$(audio_state)" || exit $?
+desktop_json_or_text "$state" 'if .muted then "muted" else "not muted" end'

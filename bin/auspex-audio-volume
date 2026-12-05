@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# auspex:summary=Set the volume of the default audio output, or change it by a step (0 to 100 percent)
+# auspex:args=<percent>|+<n>|-<n> [--json]
+# auspex:level=2
+# auspex:requires-sudo=false
+# auspex:effect=change
+# auspex:prompt=true
+# auspex:example=auspex audio volume 40
+# auspex:example=auspex audio volume +5
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=../lib/common.sh
+source "${AUSPEX:-$(dirname "$(readlink -f "$0")")/..}/lib/common.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib/desktop.sh
+source "${AUSPEX:-$(dirname "$(readlink -f "$0")")/..}/lib/desktop.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib/desktop-audio.sh
+source "${AUSPEX:-$(dirname "$(readlink -f "$0")")/..}/lib/desktop-audio.sh"
+
+desktop_init "$@"
+((${#DESKTOP_ARGS[@]} == 1)) || desktop_usage
+[[ "${DESKTOP_ARGS[0]}" =~ ^([+-]?)([0-9]{1,3})$ ]] || desktop_usage
+sign="${BASH_REMATCH[1]}"
+percent="$((10#${BASH_REMATCH[2]}))"
+((percent <= 100)) || desktop_usage
+
+desktop_run wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ "$percent%$sign" >/dev/null
+state="$(audio_state)" || exit $?
+desktop_json_or_text "$state" '"volume \(.volume)%"'
