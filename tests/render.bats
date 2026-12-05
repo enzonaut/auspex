@@ -168,8 +168,6 @@ tpl() {
     local out="$TEST_TMP/hyprlock.conf"
     auspex_render "$AUSPEX_REPO/themes/avgvr/colors.toml" "$AUSPEX_REPO/templates/hypr/hyprlock.conf.tpl" "$out"
     gold="$(sed -n 's/^gold = "#\(.*\)"$/\1/p' "$AUSPEX_REPO/themes/avgvr/colors.toml")"
-    # 1 line per widget: type, zindex, color. hyprlock sorts by zindex with an
-    # unstable sort, so each widget must set its own zindex.
     awk '/^[a-z-]+ \{$/ { t = $1; z = "none"; c = "" }
          /^    zindex = / { z = $3 }
          /^    color = / { c = $3 }

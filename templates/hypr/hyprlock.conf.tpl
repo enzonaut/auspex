@@ -13,13 +13,7 @@ general {
 
 # ai_docs/plans/lock-band-visible/diagnosis.md: hyprlock 0.9.7 draws widgets
 # in zindex order with an unstable sort. Widgets with the same zindex draw in
-# any order. So each widget that overlaps another one has its own zindex:
-#   -1 backdrop
-#    0 band
-#    1 band trims, user underline, mark, rail images
-#    2 input-field
-#    3 gold underline (it lies in the bottom 5 px of the input-field)
-#    4 labels (PASSWORD lies inside the input-field)
+# any order.
 
 background {
     monitor =
