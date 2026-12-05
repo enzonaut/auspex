@@ -7,20 +7,13 @@
 
 HYPR_YESNO='def yesno: if . then "yes" else "no" end;'
 
-# The text row of 1 window object. window list prints it as a table, and a
-# selector that fails prints the candidates in this form.
 HYPR_ROW='[.address, (.focused | yesno), .workspace, (.monitor // "-"), .class, (.title | .[:60])]'
 
-# hypr_ctl <args...>: run desktop_hyprctl. desktop_hypr reads a missing
-# hyprctl as no instance, so check the tool first to exit 3, not 4. On KDE,
-# desktop_hypr exits 4 before this matters.
 hypr_ctl() {
     [[ "${XDG_CURRENT_DESKTOP:-}" == *KDE* ]] || desktop_tool hyprctl >/dev/null || exit $?
     desktop_hyprctl "$@"
 }
 
-# hypr_json <args...>: print the output of "hyprctl -j <args...>". Exit 1
-# when it is not JSON.
 hypr_json() {
     local out
     out="$(hypr_ctl -j "$@")" || exit $?
@@ -29,7 +22,6 @@ hypr_json() {
     printf '%s\n' "$out"
 }
 
-# hypr_monitors: print a JSON array of the monitors, enabled or not.
 hypr_monitors() {
     local out
     out="$(hypr_json monitors all)" || exit $?
@@ -40,8 +32,6 @@ hypr_monitors() {
         workspace: (.activeWorkspace.name // null)}]' <<<"$out"
 }
 
-# hypr_windows: print a JSON array of the mapped windows. monitor is the
-# monitor name, and focused marks the active window.
 hypr_windows() {
     local clients active monitors
     clients="$(hypr_json clients)" || exit $?
@@ -57,8 +47,6 @@ hypr_windows() {
                focused: (.address == $fa), floating, fullscreen, pid}]' <<<"$clients"
 }
 
-# hypr_match <selector> <windows json>: print the array of the windows that
-# the selector (spec 6.7) matches.
 hypr_match() {
     desktop_jq -c --arg s "$1" '
         def lc: ascii_downcase;
@@ -86,8 +74,6 @@ hypr_select() {
     HYPR_WINDOW="$(desktop_jq -c '.[0]' <<<"$matches")"
 }
 
-# hypr_window_at <address>: print the window object at this address, read
-# again from clients. Exit 1 when the window is gone.
 hypr_window_at() {
     local windows out
     windows="$(hypr_windows)" || exit $?
@@ -105,20 +91,15 @@ hypr_dispatch() {
     [[ "$out" == ok ]] || desktop_die 1 "hyprctl dispatch $1 failed: ${out:-no output}"
 }
 
-# hypr_address <address>: exit 1 unless it is a hex window address. The
-# address goes into a Lua string, so check it first.
 hypr_address() {
     [[ "$1" =~ ^0x[0-9a-fA-F]+$ ]] || desktop_die 1 "window address $1 is not valid"
 }
 
-# hypr_focus <address>: focus the window at this address.
 hypr_focus() {
     hypr_address "$1"
     hypr_dispatch "hl.dsp.focus({ window = 'address:$1' })"
 }
 
-# hypr_move <address> <workspace>: move the window to a numbered workspace
-# and keep the focus where it is.
 hypr_move() {
     hypr_address "$1"
     [[ "$2" =~ ^[1-9][0-9]*$ ]] || desktop_die 1 "workspace $2 is not valid"

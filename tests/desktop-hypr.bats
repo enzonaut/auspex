@@ -20,8 +20,6 @@ teardown() {
     auspex_test_teardown
 }
 
-# use_hypr [<dispatch body>]: a hyprctl that serves the hypr* fixtures. A
-# hl.dsp.window.move call moves the window in $TEST_TMP/clients.json.
 use_hypr() {
     make_fake hyprctl "case \"\$*\" in
         \"instances -j\") cat \"$FIX/hypr-instances.json\" ;;
