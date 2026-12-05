@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# auspex:summary=Disconnect a connected Bluetooth device by MAC address or part of its name
+# auspex:args=<mac>|<name> [--json]
+# auspex:level=2
+# auspex:requires-sudo=false
+# auspex:effect=change
+# auspex:prompt=true
+# auspex:example=auspex bt disconnect headset
+# auspex:example=auspex bt disconnect AA:BB:CC:DD:EE:01 --json
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=../lib/common.sh
+source "${AUSPEX:-$(dirname "$(readlink -f "$0")")/..}/lib/common.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib/desktop.sh
+source "${AUSPEX:-$(dirname "$(readlink -f "$0")")/..}/lib/desktop.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib/desktop-bt.sh
+source "${AUSPEX:-$(dirname "$(readlink -f "$0")")/..}/lib/desktop-bt.sh"
+
+desktop_init "$@"
+((${#DESKTOP_ARGS[@]} == 1)) || desktop_usage
+
+bt_change disconnect "${DESKTOP_ARGS[0]}"
