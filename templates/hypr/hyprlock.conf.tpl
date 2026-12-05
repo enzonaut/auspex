@@ -172,7 +172,6 @@ input-field {
     outer_color = rgb({{ bg_dark | bare }})
     font_color = rgb({{ text | bare }})
     font_family = {{ font_body }}
-    # swap_font_color: state colors go to the text and dots, the field stays bg_dark.
     swap_font_color = true
     check_color = rgb({{ gold | bare }})
     check_text = CHECKING · WAIT

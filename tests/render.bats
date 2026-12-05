@@ -137,8 +137,6 @@ tpl() {
     ! grep -v '^#' "$AUSPEX_REPO/templates/hypr/hyprlock.conf.tpl" | grep -qE '#[0-9A-Fa-f]{3,8}'
 }
 
-# ai_docs/plans/lock-unlock-fix/diagnosis.md: an empty Enter counts as a
-# faillock failure, and keys typed during the PAM check are dropped.
 @test "hyprlock ignores an empty Enter and keeps the fail text up" {
     local out="$TEST_TMP/hyprlock.conf"
     auspex_render "$AUSPEX_REPO/themes/avgvr/colors.toml" "$AUSPEX_REPO/templates/hypr/hyprlock.conf.tpl" "$out"
