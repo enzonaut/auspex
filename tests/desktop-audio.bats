@@ -1,6 +1,7 @@
 #!/usr/bin/env bats
 
 load test_helper
+bats_require_minimum_version 1.5.0
 
 FIX="$BATS_TEST_DIRNAME/fixtures/desktop"
 
