@@ -1,0 +1,10 @@
+Name:	firefox
+State:	S (sleeping)
+Pid:	1200
+PPid:	1
+Uid:	1000	1000	1000	1000
+Gid:	1000	1000	1000	1000
+VmPeak:	 3000000 kB
+VmSize:	 2800000 kB
+VmRSS:	  524288 kB
+Threads:	90

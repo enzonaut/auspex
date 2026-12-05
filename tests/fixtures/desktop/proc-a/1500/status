@@ -1,0 +1,10 @@
+Name:	gone
+State:	S (sleeping)
+Pid:	1500
+PPid:	1
+Uid:	1000	1000	1000	1000
+Gid:	1000	1000	1000	1000
+VmPeak:	 1000000 kB
+VmSize:	  950000 kB
+VmRSS:	  900000 kB
+Threads:	4
