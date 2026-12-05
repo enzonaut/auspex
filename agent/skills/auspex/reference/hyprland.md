@@ -54,6 +54,31 @@ These commands are level 1:
 - `hyprctl -j monitors`, `hyprctl -j clients`, `hyprctl -j workspaces`.
 - `journalctl --user -b` for errors.
 
+## Locked out of the lock screen
+
+Do not reboot. Cause and evidence: `ai_docs/plans/lock-unlock-fix/diagnosis.md`.
+
+hyprlock ignores keys while the field shows `CHECKING · WAIT` (about 2 s after
+Enter). Wait for it to clear, then type the password again. An empty Enter does
+nothing. After 3 failures in 15 minutes, pam_faillock locks the account for
+600 s, and then the correct password also fails. The fail text shows the time
+that is left.
+
+If the lock screen does not accept the password:
+
+1. Press Ctrl+Alt+F3 and log in on the TTY.
+2. Clear the faillock tally: `faillock --user $USER --reset` (faillock(8)). If
+   it fails with a permission error, run it with `sudo`.
+3. Unlock: `pkill -USR1 hyprlock` (pkill(1)), or
+   `kill -USR1 "$(pgrep -x hyprlock)"` (kill(1)). hyprlock unlocks on SIGUSR1.
+   `loginctl unlock-session <id>` (loginctl(1), id from
+   `loginctl list-sessions`) is not reliable: hyprlock 0.9.7 has no handler
+   for the logind Unlock signal.
+4. Press Ctrl+Alt+F1 or Ctrl+Alt+F2 to go back to the Hyprland session.
+
+The faillock limits are in `/etc/security/faillock.conf` (faillock.conf(5)):
+`deny`, `fail_interval`, `unlock_time`. A change there is a system step.
+
 ## Window rules
 
 Find the class with `hyprctl -j clients` before you write a rule. Games keep

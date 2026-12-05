@@ -2,6 +2,15 @@
 # ai_docs/plans/lock-matches-login/layout.md maps each SDDM element to a widget.
 # Positions are px for a 2160 px high monitor. font_size is in pt: px x 0.75.
 
+# ai_docs/plans/lock-unlock-fix/diagnosis.md: hyprlock drops keys during the
+# ~2 s PAM check, and an empty Enter counts as a faillock failure.
+# ignore_empty_input stops that empty submit. fail_timeout keeps the PAM
+# fail reason (for example the faillock lockout) up long enough to read.
+general {
+    ignore_empty_input = true
+    fail_timeout = 8000
+}
+
 background {
     monitor =
     path = /usr/share/sddm/themes/avgvr/backdrop.png
@@ -163,10 +172,16 @@ input-field {
     outer_color = rgb({{ bg_dark | bare }})
     font_color = rgb({{ text | bare }})
     font_family = {{ font_body }}
-    check_color = rgb({{ bg_dark | bare }})
+    # swap_font_color: state colors go to the text and dots, the field stays bg_dark.
+    swap_font_color = true
+    check_color = rgb({{ gold | bare }})
+    check_text = CHECKING · WAIT
     fail_color = rgb({{ accent | bare }})
-    fail_text = LOGIN FAILED
-    placeholder_text =
+    fail_text = LOGIN FAILED · $FAIL · ATTEMPT $ATTEMPTS
+    capslock_color = rgb({{ accent | bare }})
+    numlock_color = rgb({{ text | bare }})
+    # No color value here: hyprlang reads a "#" as the start of a comment.
+    placeholder_text = <span alpha="50%">TYPE PASSWORD · ENTER</span>
     dots_size = 0.15
     dots_spacing = 0.6
     dots_center = false
@@ -221,7 +236,7 @@ image {
 
 label {
     monitor =
-    text = cmd[update:500] grep -qs 1 /sys/class/leds/*::capslock/brightness && echo '[ CAPS ]'
+    text = cmd[update:500] { grep -qs 1 /sys/class/leds/*::capslock/brightness && printf '[ CAPS ]  '; grep -qs 1 /sys/class/leds/*::numlock/brightness && printf '[ NUM ]'; true; }
     color = rgb({{ text_muted | bare }})
     font_family = {{ font_data }}
     font_size = 20
