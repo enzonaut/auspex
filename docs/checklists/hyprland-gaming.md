@@ -15,7 +15,7 @@ The agent window key is set in `config/agent-keys.conf`. This list does not repe
 | 3 | `auspex facts --section gpu` shows the 4 env vars and `nvidia-open` 620.70.06. | | |
 | 4 | Steam opens. The library shows. Steam dialogs float. | | |
 | 5 | Optional: 1 Proton game starts and runs at 165 Hz. MangoHud shows the frame rate and the refresh. Write skip when no Proton game is installed. | | |
-| 6 | Lutris opens Battle.net. The Battle.net login window is usable and floats. | | |
+| 6 | Lutris opens Battle.net. The main `Battle.net` window tiles. The login and updater windows float and are usable. SUPER + Left drag moves each Battle.net window. SUPER + SHIFT + Arrows moves a floating window 100 px. A drag on the Wine title bar without SUPER can fail: that is a Wine limit, so use SUPER + Left drag. | | |
 | 7 | Heroic (flatpak) opens. | | |
 | 8 | Discord screen share. See the steps below. | | |
 | 9 | Chrome opens with existing logins. KWallet works. | | |
@@ -47,8 +47,9 @@ Run `hyprctl clients` while each program is open. Record each class name or titl
 | Steam main window | `steam`, `Steam` | | |
 | Steam dialogs | `steam` | | |
 | Steam games | `steam_app_.*` | | |
-| Battle.net | `battle.net.exe` | | |
-| Battle.net login and updater | `Battle.net Login`, `Blizzard Battle.net` | | |
+| Battle.net (all windows float) | `battle.net.exe` | | |
+| Battle.net main window (tiles) | `battle.net.exe`, `Battle.net` | | |
+| Battle.net login and updater (float) | `Battle.net Login`, `Blizzard Battle.net` | | |
 | Lutris | `net.lutris.Lutris` | | |
 | Heroic | `heroic` | | |
 | ProtonUp-Qt | `net.davidotek.pupgui2` | | |

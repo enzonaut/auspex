@@ -88,9 +88,22 @@ local directions = {
 for key, dir in pairs(directions) do
   hl.bind("SUPER + " .. key, hl.dsp.focus({ direction = dir }))
 end
--- key: SUPER + SHIFT + Arrows, HJKL | Swap the window in that direction
+-- A floating window moves by a fixed step. A tiled window swaps.
+local move_step = {
+  left = { -100, 0 }, right = { 100, 0 }, up = { 0, -100 }, down = { 0, 100 },
+}
+local function move_or_swap(dir)
+  local w = hl.get_active_window()
+  if w and w.floating then
+    local step = move_step[dir]
+    hl.dispatch(hl.dsp.window.move({ x = step[1], y = step[2], relative = true }))
+  else
+    hl.dispatch(hl.dsp.window.swap({ direction = dir }))
+  end
+end
+-- key: SUPER + SHIFT + Arrows, HJKL | Move floating or swap tiled window
 for key, dir in pairs(directions) do
-  hl.bind("SUPER + SHIFT + " .. key, hl.dsp.window.swap({ direction = dir }))
+  hl.bind("SUPER + SHIFT + " .. key, function() move_or_swap(dir) end)
 end
 -- key: SUPER + Left drag | Move the window with the mouse
 hl.bind("SUPER + mouse:272", hl.dsp.window.drag(), { mouse = true })
@@ -160,6 +173,7 @@ hl.window_rule({ match = { class = "^steam$", title = "^.+$" }, float = true, ce
 hl.window_rule({ match = { class = "^steam$", title = "^Steam$" }, tile = true })
 hl.window_rule({ match = { class = "^steam_app_.*" }, idle_inhibit = "fullscreen" })
 hl.window_rule({ match = { class = "^battle\\.net\\.exe$" }, float = true, center = true, size = { 1400, 900 } })
+hl.window_rule({ match = { class = "^battle\\.net\\.exe$", title = "^Battle\\.net$" }, tile = true })
 hl.window_rule({ match = { title = "^(Battle\\.net Login|Blizzard Battle\\.net)$" }, float = true, center = true })
 hl.window_rule({ match = { class = "^net\\.lutris\\.Lutris$" }, float = true })
 hl.window_rule({ match = { class = "^net\\.lutris\\.Lutris$", title = "^Lutris$" }, tile = true })

@@ -6,7 +6,7 @@ SUPER + Q               Close the window (not herdr)
 SUPER + F               Make the window fullscreen
 SUPER + V               Float or tile the window
 SUPER + Arrows, HJKL    Focus the window in that direction
-SUPER + SHIFT + Arrows, HJKL  Swap the window in that direction
+SUPER + SHIFT + Arrows, HJKL  Move floating or swap tiled window
 SUPER + Left drag       Move the window with the mouse
 SUPER + Right drag      Resize the window with the mouse
 SUPER + 1..9            Go to workspace 1 to 9

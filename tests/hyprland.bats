@@ -331,9 +331,27 @@ bind_body() {
     [ "$status" -eq 1 ]
 }
 
-@test "SUPER + SHIFT + arrows and H J K L swap windows" {
-    grep -qxF '  hl.bind("SUPER + SHIFT + " .. key, hl.dsp.window.swap({ direction = dir }))' \
-        "$AUSPEX_REPO/config/hypr/hyprland.lua"
+@test "SUPER + SHIFT + arrows and H J K L move a floating window or swap a tiled window" {
+    f="$AUSPEX_REPO/config/hypr/hyprland.lua"
+    grep -qxF '  hl.bind("SUPER + SHIFT + " .. key, function() move_or_swap(dir) end)' "$f"
+    grep -qxF '  if w and w.floating then' "$f"
+    grep -qxF '    hl.dispatch(hl.dsp.window.move({ x = step[1], y = step[2], relative = true }))' "$f"
+    grep -qxF '    hl.dispatch(hl.dsp.window.swap({ direction = dir }))' "$f"
+    grep -qxF '  left = { -100, 0 }, right = { 100, 0 }, up = { 0, -100 }, down = { 0, 100 },' "$f"
+}
+
+@test "the Battle.net main window tiles and its other windows float" {
+    f="$AUSPEX_REPO/config/hypr/hyprland.lua"
+    float_line="$(grep -nxF 'hl.window_rule({ match = { class = "^battle\\.net\\.exe$" }, float = true, center = true, size = { 1400, 900 } })' "$f" | cut -d: -f1)"
+    tile_line="$(grep -nxF 'hl.window_rule({ match = { class = "^battle\\.net\\.exe$", title = "^Battle\\.net$" }, tile = true })' "$f" | cut -d: -f1)"
+    login_line="$(grep -nxF 'hl.window_rule({ match = { title = "^(Battle\\.net Login|Blizzard Battle\\.net)$" }, float = true, center = true })' "$f" | cut -d: -f1)"
+    [ -n "$float_line" ] && [ -n "$tile_line" ] && [ -n "$login_line" ]
+    [ "$float_line" -lt "$tile_line" ]
+    [ "$tile_line" -lt "$login_line" ]
+    run auspex check hyprland-rules
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"ok   Battle.net"* ]]
+    [[ "$output" == *"ok   Battle.net login and updater"* ]]
 }
 
 @test "SUPER + left drag moves and SUPER + right drag resizes a window" {
@@ -351,7 +369,7 @@ bind_body() {
     run auspex keys render --print
     [ "$status" -eq 0 ]
     [[ "$output" == *"SUPER + Arrows, HJKL    Focus the window in that direction"* ]]
-    [[ "$output" == *"SUPER + SHIFT + Arrows, HJKL  Swap the window in that direction"* ]]
+    [[ "$output" == *"SUPER + SHIFT + Arrows, HJKL  Move floating or swap tiled window"* ]]
     [[ "$output" == *"SUPER + Left drag       Move the window with the mouse"* ]]
     [[ "$output" == *"SUPER + Right drag      Resize the window with the mouse"* ]]
     [[ "$output" == *"SUPER + Escape          Lock the screen"* ]]
