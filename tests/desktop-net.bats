@@ -15,8 +15,6 @@ teardown() {
     auspex_test_teardown
 }
 
-# use_wifi <fixture>: make a fake nmcli that prints the fixtures, with the
-# given fixture for the Wi-Fi list.
 use_wifi() {
     make_fake nmcli "case \"\$*\" in
         \"-t -f STATE,CONNECTIVITY general\") cat \"$FIX/nmcli-general.txt\" ;;
