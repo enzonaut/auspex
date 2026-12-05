@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Fake grim for tests/look.bats: log the arguments, then write the 8-byte
-# PNG signature to the last argument (the output file).
 printf '%s\n' "$*" >>"$CALLS/grim"
 if [[ -n "${GRIM_FAIL:-}" ]]; then
     echo "grim: failed to create screencopy" >&2

@@ -19,7 +19,6 @@ LOOK_MAX=2048
 LOOK_AGE_MIN=15
 LOOK_KEEP=20
 
-# look_plan_monitor <monitors> <name>: print the plan for 1 monitor.
 look_plan_monitor() {
     desktop_jq -c --arg n "$2" --argjson max "$LOOK_MAX" '
         map(select(.name == $n)) | first
@@ -28,8 +27,7 @@ look_plan_monitor() {
            factor: ([.scale, $max / ([$w, $h] | max)] | min)}' <<<"$1"
 }
 
-# look_plan_all <monitors>: print the plan for the box around all enabled
-# monitors. grim with no -o captures this box.
+# grim with no -o captures the box around all outputs.
 look_plan_all() {
     desktop_jq -c --argjson max "$LOOK_MAX" '
         map(select(.disabled | not))
@@ -41,8 +39,6 @@ look_plan_all() {
            factor: ([(map(.scale) | max), $max / ([$w, $h] | max)] | min)}' <<<"$1"
 }
 
-# look_plan_region <monitors> <monitor name> <x> <y> <w> <h>: print the plan
-# for a window region on that monitor.
 look_plan_region() {
     desktop_jq -c --arg n "$2" --argjson x "$3" --argjson y "$4" \
         --argjson w "$5" --argjson h "$6" --argjson max "$LOOK_MAX" '
@@ -62,8 +58,6 @@ look_plan_active() {
     look_region "$monitors" "$name" "$active"
 }
 
-# look_region <monitors> <monitor name> <client json>: plan a region from
-# the client's "at" and "size".
 look_region() {
     local x y w h
     read -r x y w h < <(desktop_jq -r '"\(.at[0]) \(.at[1]) \(.size[0]) \(.size[1])"' <<<"$3")
@@ -73,9 +67,7 @@ look_region() {
     look_plan_region "$1" "$2" "$x" "$y" "$w" "$h"
 }
 
-# look_plan_selector <monitors> <selector>: set "plan" for 1 visible window.
-# Not in $(...): with --json, hypr_select prints the candidates to stdout.
-look_plan_selector() {
+look_set_selector_plan() {
     local monitors="$1" text="$2" addr ws mon_ws client clients
     hypr_select "$text"
     addr="$(desktop_jq -r .address <<<"$HYPR_WINDOW")"
@@ -90,7 +82,6 @@ look_plan_selector() {
     plan="$(look_region "$monitors" "$(desktop_jq -r .monitor <<<"$HYPR_WINDOW")" "$client")" || exit $?
 }
 
-# look_folder: make the folder with mode 0700, clean it, and print it.
 look_folder() {
     local dir="${AUSPEX_LOOK_DIR:-$HOME/.cache/auspex/look}"
     mkdir -p "$dir" || desktop_die 1 "cannot make $dir"
@@ -100,8 +91,6 @@ look_folder() {
     printf '%s\n' "$dir"
 }
 
-# look_clean <dir>: delete look-*.png files older than 15 minutes, then all
-# but the 20 newest. Only regular files: find does not follow links.
 look_clean() {
     find "$1" -maxdepth 1 -type f -name 'look-*.png' -mmin "+$LOOK_AGE_MIN" -delete
     find "$1" -maxdepth 1 -type f -name 'look-*.png' -printf '%T@ %p\0' |
@@ -132,7 +121,7 @@ case "$target" in
         ;;
     all) plan="$(look_plan_all "$monitors")" || desktop_die 1 "no enabled monitor" ;;
     active) plan="$(look_plan_active "$monitors")" || exit $? ;;
-    *) look_plan_selector "$monitors" "$target" ;;
+    *) look_set_selector_plan "$monitors" "$target" ;;
 esac
 desktop_tool grim >/dev/null || exit $?
 
