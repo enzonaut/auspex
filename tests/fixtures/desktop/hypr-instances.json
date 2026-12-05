@@ -1,0 +1,4 @@
+[
+  {"instance": "aaaa_1700000000_old", "time": 1700000000, "pid": 4241, "wl_socket": "wayland-0"},
+  {"instance": "bbbb_1700000500_new", "time": 1700000500, "pid": 4242, "wl_socket": "wayland-1"}
+]

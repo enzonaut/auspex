@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# auspex:summary=Move 1 window to a numbered workspace without following it (Hyprland)
+# auspex:args=<selector> <workspace> [--json]
+# auspex:level=2
+# auspex:requires-sudo=false
+# auspex:effect=change
+# auspex:prompt=true
+# auspex:example=auspex window move firefox 4
+# auspex:example=auspex window move class:kitty 2 --json
+set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=../lib/common.sh
+source "${AUSPEX:-$(dirname "$(readlink -f "$0")")/..}/lib/common.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib/desktop.sh
+source "${AUSPEX:-$(dirname "$(readlink -f "$0")")/..}/lib/desktop.sh"
+# shellcheck source-path=SCRIPTDIR source=../lib/desktop-hypr.sh
+source "${AUSPEX:-$(dirname "$(readlink -f "$0")")/..}/lib/desktop-hypr.sh"
+
+desktop_init "$@"
+((${#DESKTOP_ARGS[@]} == 2)) || desktop_usage
+ws="${DESKTOP_ARGS[1]}"
+[[ "$ws" =~ ^[1-9][0-9]*$ ]] || desktop_usage
+
+hypr_select "${DESKTOP_ARGS[0]}"
+addr="$(desktop_jq -r .address <<<"$HYPR_WINDOW")"
+hypr_move "$addr" "$ws"
+window="$(hypr_window_at "$addr")" || exit $?
+now="$(desktop_jq -r .workspace <<<"$window")"
+[[ "$now" == "$ws" ]] || desktop_die 1 "window $addr is on workspace $now, not $ws"
+desktop_json_or_text "$window" '"moved \(.class) to workspace \(.workspace)"'
