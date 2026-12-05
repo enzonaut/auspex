@@ -5,8 +5,8 @@ Each command has a level in its `auspex:level` header line.
 
 | Level | Who | Examples |
 |---|---|---|
-| 1 | The agent, with no prompt | Read files, edit the repo, commit, `auspex facts`, `auspex plan`, `auspex status`, `auspex check`, `auspex check theme`, `auspex system plan`, `auspex system prepare` |
-| 2 | The agent, with an undo point, or after the operator says yes at a prompt | `auspex apply`, `auspex undo`, `auspex theme build` |
+| 1 | The agent, with no prompt | Read files, edit the repo, commit, `auspex facts`, `auspex plan`, `auspex status`, `auspex check`, `auspex check theme`, `auspex system plan`, `auspex system prepare`, `auspex audio list`, `auspex window list` |
+| 2 | The agent, with an undo point, or after the operator says yes at a prompt | `auspex apply`, `auspex undo`, `auspex theme build`, `auspex audio volume`, `auspex window move` |
 | 3 | The operator only | `auspex system apply`, `auspex system undo`, sudo, package installs, edits under `/etc`, `/usr` and `/boot` |
 
 ## Where the rules live
